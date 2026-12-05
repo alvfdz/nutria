@@ -1,7 +1,7 @@
-# Dependabot version updates: one weekly batch of grouped npm and GitHub Actions
-# PRs.
+# Dependabot version updates: one monthly batch, on the 1st, of grouped npm
+# and GitHub Actions PRs.
 # Security updates are switched on in the repository settings and are not
-# held back by the cooldown below.
+# held back by the schedule or the cooldown below.
 #
 # Docker images are left out on purpose. `node:24-alpine` and
 # `postgres:18-alpine` are pinned to a major tag, so a rebuild already picks
@@ -17,8 +17,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "06:00"
       timezone: Europe/Madrid
     # Wait before proposing a fresh release: hijacked package versions are
@@ -57,8 +56,7 @@ updates:
   - package-ecosystem: npm
     directory: /docs
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "06:00"
       timezone: Europe/Madrid
     cooldown:
@@ -76,8 +74,7 @@ updates:
   - package-ecosystem: npm
     directory: /desktop
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "06:00"
       timezone: Europe/Madrid
     cooldown:
@@ -86,16 +83,29 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    # Majors are left out of the group, so each one opens a PR of its own
+    # (TypeScript's arrives next to the root's) and can be closed without
+    # holding back the rest.
     groups:
       desktop:
         patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # Tracks the Node major the app runs on, like the root's.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      # PGlite is on 0.x, where a minor can be breaking: 0.6 moved to
+      # PostgreSQL 19, which refuses the PostgreSQL 18 data directory
+      # existing installs keep in their userData folder. Bump by hand, with
+      # a data upgrade path.
+      - dependency-name: "@electric-sql/*"
+        update-types: [version-update:semver-major, version-update:semver-minor]
 
   # The actions the workflows in .github/workflows use.
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
       time: "06:00"
       timezone: Europe/Madrid
     # The github-actions ecosystem only takes `default-days`: Dependabot
