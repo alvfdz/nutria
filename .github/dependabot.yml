@@ -86,15 +86,16 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    # Majors are left out of the group, so each one opens a PR of its own
+    # (TypeScript's arrives next to the root's) and can be closed without
+    # holding back the rest.
     groups:
       desktop:
         patterns: ["*"]
+        update-types: [minor, patch]
     ignore:
-      # These stay on the root's versions (see above): a major moves there
-      # first, then here by hand.
+      # Tracks the Node major the app runs on, like the root's.
       - dependency-name: "@types/node"
-        update-types: [version-update:semver-major]
-      - dependency-name: typescript
         update-types: [version-update:semver-major]
       # PGlite is on 0.x, where a minor can be breaking: 0.6 moved to
       # PostgreSQL 19, which refuses the PostgreSQL 18 data directory
