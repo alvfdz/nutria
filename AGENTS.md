@@ -41,6 +41,20 @@ Nutria is MIT-licensed. Check the license and terms before adding a package, cop
 - Split independent tasks so they can run in parallel.
 - **Never commit on your own.** Commit only when asked.
 
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on `alvfdz/nutria`, managed with the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default roles, each label named after its role: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root, created as terms and decisions settle. See `docs/agents/domain.md`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
