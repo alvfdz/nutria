@@ -374,11 +374,16 @@ The actions in `.github/workflows/` get their own monthly PR.
 CLI, to load `prisma.config.ts`.
 
 In `desktop/`, `npm audit` reports `minimatch`, `glob` and `tar` advisories
-through electron-builder. They aren't overridden there: electron-builder's own
-dependencies need several `minimatch` and `glob` majors at once, forcing one
-breaks the tree, and the remaining `tar` fixes are only in tar 8, which
-electron-builder and node-gyp don't accept yet. They run at build time only, on
-patterns from `desktop/electron-builder.yml` and on archives from the Electron
-and Node download servers.
+through electron-builder. None of them is overridden, and all of them run at
+build time only:
+
+- `minimatch` and `glob`: electron-builder's own dependencies need several
+  majors of each at once, and forcing one breaks the tree. They match patterns
+  from `desktop/electron-builder.yml`.
+- `tar`: the remaining fixes are only in tar 8, whose new API breaks node-gyp,
+  so wait for electron-builder and node-gyp to accept it. node-gyp doesn't run
+  here (`npmRebuild: false`), and electron-builder only extracts the 7-Zip and
+  NSIS tools it downloads, after checking them against the checksums in its
+  own code.
 
 [ef]: https://github.com/advisories/GHSA-7589-6fvf-x4pw
