@@ -366,19 +366,19 @@ The actions in `.github/workflows/` get their own monthly PR.
 
 ### Overrides
 
-| Package     | Forced to | Scoped to                                                  | Why                                         | Drop when                                |
-| ----------- | --------- | ---------------------------------------------------------- | ------------------------------------------- | ---------------------------------------- |
-| `minimatch` | 11.0.5    | `@ts-morph/common`, `@typescript-eslint/typescript-estree` | [GHSA-g3hv-75wg-m249][mm] (fixed in 11.0.1) | both parents accept `minimatch@>=11.0.1` |
+| Package  | Forced to | Scoped to        | Why                                         | Drop when                               |
+| -------- | --------- | ---------------- | ------------------------------------------- | --------------------------------------- |
+| `effect` | 3.22.6    | `@prisma/config` | [GHSA-7589-6fvf-x4pw][ef] (fixed in 3.22.1) | `@prisma/config` pins `effect@>=3.22.1` |
 
-Both parents only call `minimatch(path, pattern, options)`, which survives the
-11.x API removals. `npm audit` also reports an unfixed low-severity advisory in
-`deepmerge` ([GHSA-gcqx-w48m-w2h4][dm]), used only by the shadcn CLI.
+`@prisma/config` pins an exact `effect` version and only runs inside the Prisma
+CLI, to load `prisma.config.ts`.
 
-In `desktop/`, `npm audit` reports the same `minimatch` advisory through
-electron-builder. It isn't overridden there: electron-builder's own
-dependencies need several `minimatch` majors at once, and forcing one breaks
-the tree. It runs at build time only, on patterns from
-`desktop/electron-builder.yml`.
+In `desktop/`, `npm audit` reports `minimatch`, `glob` and `tar` advisories
+through electron-builder. They aren't overridden there: electron-builder's own
+dependencies need several `minimatch` and `glob` majors at once, forcing one
+breaks the tree, and the remaining `tar` fixes are only in tar 8, which
+electron-builder and node-gyp don't accept yet. They run at build time only, on
+patterns from `desktop/electron-builder.yml` and on archives from the Electron
+and Node download servers.
 
-[mm]: https://github.com/advisories/GHSA-g3hv-75wg-m249
-[dm]: https://github.com/advisories/GHSA-gcqx-w48m-w2h4
+[ef]: https://github.com/advisories/GHSA-7589-6fvf-x4pw
