@@ -342,11 +342,11 @@ npx skills experimental_install
 Before adding a package, copied code or an external service, check its
 license: see [Third parties](AGENTS.md#third-parties).
 
-Dependabot (`.github/dependabot.yml`) opens a weekly batch of grouped PRs
+Dependabot (`.github/dependabot.yml`) opens a monthly batch (on the 1st) of grouped PRs
 against `main`: packages that must move together (Next.js, Prisma, React, Vitest, Tailwind)
 share one, and the remaining minor and patch updates share another. New
 releases wait 3 days (npm majors 7) before being proposed. The desktop app's
-packages (`desktop/package.json`) share one more weekly PR for minor and
+packages (`desktop/package.json`) share one more monthly PR for minor and
 patch updates, and get one PR per major; its `pg`, `typescript`, `vitest` and
 `@types/*` are only used by its checks, so keep them on the root's versions:
 a TypeScript major opens one PR for the root and one for `desktop/`, to merge
@@ -362,7 +362,7 @@ or close together. Three things it doesn't handle:
   PostgreSQL major, which won't open the data folder existing installs
   already have: bump it by hand, together with a way to upgrade that data.
 
-The actions in `.github/workflows/` get their own weekly PR.
+The actions in `.github/workflows/` get their own monthly PR.
 
 ### Overrides
 
