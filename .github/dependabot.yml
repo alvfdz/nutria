@@ -89,6 +89,19 @@ updates:
     groups:
       desktop:
         patterns: ["*"]
+    ignore:
+      # These stay on the root's versions (see above): a major moves there
+      # first, then here by hand.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # PGlite is on 0.x, where a minor can be breaking: 0.6 moved to
+      # PostgreSQL 19, which refuses the PostgreSQL 18 data directory
+      # existing installs keep in their userData folder. Bump by hand, with
+      # a data upgrade path.
+      - dependency-name: "@electric-sql/*"
+        update-types: [version-update:semver-major, version-update:semver-minor]
 
   # The actions the workflows in .github/workflows use.
   - package-ecosystem: github-actions

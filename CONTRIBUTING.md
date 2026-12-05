@@ -348,13 +348,17 @@ share one, and the remaining minor and patch updates share another. New
 releases wait 3 days (npm majors 7) before being proposed. The desktop app's
 packages (`desktop/package.json`) share one more weekly PR; its `pg`,
 `typescript`, `vitest` and `@types/*` are only used by its checks, so keep
-them on the root's versions. Two things it doesn't handle:
+them on the root's versions. Three things it doesn't handle:
 
 - `allowScripts` in `package.json` names `prisma`, `@prisma/engines` and
   `unrs-resolver` with their exact versions. When one of them changes, update
   its entry in the same PR, or npm skips its install script.
 - The Node and PostgreSQL images, and the overrides below, are updated by
   hand.
+- In `desktop/`, majors of `@types/node` and `typescript`, and minors of
+  `@electric-sql/*` (PGlite), are held back. A PGlite minor can move to a new
+  PostgreSQL major, which won't open the data folder existing installs
+  already have: bump it by hand, together with a way to upgrade that data.
 
 The actions in `.github/workflows/` get their own weekly PR.
 
