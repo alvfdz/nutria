@@ -22,11 +22,11 @@ A user can plan an entire day of eating—matching their target calories and mac
 
 ## Section 2 - Scope & Constraints
 
-### The Core Workflow (Flexible Template Planning)
+### The Core Workflow (Flexible Meal Planning)
 
 1. **The Budget:** Users define a daily calorie target and its protein/carbs/fat split, and divide it into "Meal Slots" that each take a share of the day (e.g., Breakfast 25%, Lunch 35%, Dinner 40%).
 2. **The Library:** Users build a personal database of ingredients and Meals (combinations of ingredients with quantities).
-3. **The Planner:** When filling out a day, the user looks at a slot (e.g., Lunch), sees their remaining calorie/macro budget for that slot, and picks templates from their Library that fit.
+3. **The Planner:** When filling out a day, the user looks at a slot (e.g., Lunch), sees their remaining calorie/macro budget for that slot, and picks Meals from their Library that fit.
 4. **The Day:** The home page shows today only. Users tick meals as they eat them, swap a meal if they ate something else, and see what's left of the budget. Only ticked meals count as eaten.
 
 ### Product Constraints

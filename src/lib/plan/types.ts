@@ -3,8 +3,7 @@ import type { MealTotals } from "@/lib/meals/macros";
 import type { Meal } from "@/lib/meals/types";
 
 /**
- * A stored calendar entry: one meal template planned into one of a day's meal
- * slots. The plan freezes nothing else — slot names, order, shares and macro
+ * A Planned meal: one Meal planned into one of a day's meal slots. The plan freezes nothing else — slot names, order, shares and macro
  * targets are always read from the current goals when a view is built.
  */
 export type PlannedMeal = {
@@ -14,13 +13,13 @@ export type PlannedMeal = {
   date: string;
   /** The Goals slot it fills. */
   mealSlotId: string;
-  /** The planned template. */
+  /** The planned Meal. */
   mealId: string;
   /** Position within its slot, preserving the order meals were added in. */
   sortOrder: number;
   /** Whether the owner ticked this meal off as eaten. */
   eaten: boolean;
-  /** The template itself, items and ingredients embedded. */
+  /** The Meal itself, items and ingredients embedded. */
   meal: Meal;
 };
 
@@ -30,26 +29,26 @@ export type NewPlannedMeal = {
   date: string;
   /** The Goals slot to fill. */
   mealSlotId: string;
-  /** The template to plan. */
+  /** The Meal to plan. */
   mealId: string;
 };
 
 /**
  * One planned meal as a slot card renders it: the label and the live totals
- * computed from the template's current ingredients.
+ * computed from the Meal's current ingredients.
  */
 export type PlannedMealView = {
   /** Identifier of the plan row, used to remove it again. */
   id: string;
-  /** Identifier of the template, used to count copies within a slot. */
+  /** Identifier of the Meal, used to count copies within a slot. */
   mealId: string;
-  /** Display name of the template. */
+  /** Display name of the Meal. */
   name: string;
   /** Whether the owner ticked this meal off as eaten. */
   eaten: boolean;
-  /** The template's macros, computed from the current ingredient values. */
+  /** The Meal's macros, computed from the current ingredient values. */
   totals: MealTotals;
-  /** The meal's ingredients, in the order the template stores them. */
+  /** The Meal's ingredients, in the order the Meal stores them. */
   items: PlannedMealItemView[];
 };
 
@@ -78,7 +77,7 @@ export type SlotView = {
   percent: number;
   /** The slot's target budget, derived from the current Goals. */
   target: SlotBudget;
-  /** The templates planned into this slot, in the order they were added. */
+  /** The Meals planned into this slot, in the order they were added. */
   meals: PlannedMealView[];
   /** The sum of the planned meals' macros; zeroes when nothing is planned. */
   totals: MealTotals;

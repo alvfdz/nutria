@@ -94,7 +94,7 @@ export async function setMealEatenAction(
 /**
  * Server action behind the swap picker on the Today page. Requires a signed-in
  * user, validates the submission, accepts today's unticked meals only, replaces
- * the template in place and refreshes the route.
+ * the Meal in place and refreshes the route.
  *
  * @param previousState State returned by the previous submit.
  * @param formData The plan row's `planMealId` and the new `mealId`.

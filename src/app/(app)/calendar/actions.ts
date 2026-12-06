@@ -31,8 +31,8 @@ const MISSING_PLAN_MESSAGE =
 
 /**
  * Server action behind the assign dialog. Requires a signed-in user,
- * validates the submission, plans the template under the plan's date rules, and refreshes the route so the slot
- * re-renders with the new meal.
+ * validates the submission, plans the Meal under the plan's date rules, and
+ * refreshes the route so the slot re-renders with the new meal.
  *
  * @param previousState State returned by the previous submit.
  * @param formData Submission of the assign dialog.

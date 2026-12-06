@@ -18,7 +18,7 @@ import type { PlannedMeal, SlotPlanUsage } from "./types";
 type PlanMealWithMeal = PlanMealDbRow & { meal: MealWithItems };
 
 /**
- * What every plan read embeds: the planned template with its items and the
+ * What every plan read embeds: the planned Meal with its items and the
  * ingredients behind them, so view totals need no second query.
  */
 const planInclude = { meal: { include: mealInclude } };
@@ -139,17 +139,17 @@ async function explainMissedWrite(
 
 /**
  * Plans a meal into a slot on a day. The position is appended after whatever
- * is already in the slot; the same template may be planned into the same slot
+ * is already in the slot; the same Meal may be planned into the same slot
  * on the same day more than once, and each copy gets the next position.
  *
- * Both references are checked against the user first: the template must be
+ * Both references are checked against the user first: the Meal must be
  * one of their meals and the slot must belong to their goals, so a submitted
  * id from another account can never be planned.
  *
  * @param userId Owner of the plan.
  * @param date The day to plan on, at UTC midnight.
  * @param mealSlotId The Goals slot to fill.
- * @param mealId The template to plan.
+ * @param mealId The Meal to plan.
  * @param today The current day, `YYYY-MM-DD`; defaults to today.
  * @throws {PlanDayPassedError} If the day is before today.
  * @throws {PlanTargetNotFoundError} If the user owns no such meal or slot.
@@ -295,15 +295,15 @@ export async function setPlanMealEaten(
 }
 
 /**
- * Replaces the template of one of today's uneaten plan rows in place, so the
+ * Replaces the Meal of one of today's uneaten plan rows in place, so the
  * row keeps its id, slot and position. The rule sits in the write itself, so
  * a tick landing just before the swap can't be overwritten.
  *
  * @param userId Owner of the plan.
  * @param planMealId Identifier of the plan row.
- * @param mealId The template to plan instead.
+ * @param mealId The Meal to plan instead.
  * @param today The current day, `YYYY-MM-DD`; defaults to today.
- * @throws {PlanTargetNotFoundError} If the user owns no such template.
+ * @throws {PlanTargetNotFoundError} If the user owns no such Meal.
  * @throws {PlannedMealNotFoundError} If the user has no plan with that id.
  * @throws {PlannedMealNotTodayError} If the plan isn't on today.
  * @throws {PlannedMealEatenError} If the plan is ticked.

@@ -1,5 +1,5 @@
 /**
- * Error raised when a meal is planned against a meal template or a meal slot
+ * Error raised when a meal is planned against a Meal or a meal slot
  * the user does not own, or that no longer exists. Both cases look the same
  * on purpose, so another user's ids reveal nothing.
  *
@@ -8,7 +8,7 @@
  * repository and its Prisma machinery.
  */
 export class PlanTargetNotFoundError extends Error {
-  /** Which reference failed: the meal template or the meal slot. */
+  /** Which reference failed: the Meal or the meal slot. */
   readonly target: "meal" | "slot";
 
   /**
