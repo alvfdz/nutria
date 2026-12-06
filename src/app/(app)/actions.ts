@@ -3,8 +3,12 @@
 import { refresh } from "next/cache";
 
 import { requireUser } from "@/lib/auth/session";
-import { todayKey } from "@/lib/calendar/week";
-import { PlanTargetNotFoundError } from "@/lib/plan/errors";
+import {
+  PlannedMealEatenError,
+  PlannedMealNotFoundError,
+  PlannedMealNotTodayError,
+  PlanTargetNotFoundError,
+} from "@/lib/plan/errors";
 import { markTutorialSeen } from "@/lib/tutorial/repository";
 import type { SetMealEatenState, SwapMealState } from "@/lib/plan/form-state";
 import {
@@ -12,6 +16,7 @@ import {
   setPlanMealEaten,
   swapPlannedMeal,
 } from "@/lib/plan/repository";
+import { assertSwappable, assertTickable } from "@/lib/plan/rules";
 import {
   parseSetMealEatenFormData,
   parseSwapMealFormData,
@@ -52,7 +57,15 @@ export async function setMealEatenAction(
   try {
     const plan = await getPlannedMeal(user.id, result.data.planMealId);
 
-    if (!plan) {
+    if (!plan) throw new PlannedMealNotFoundError(result.data.planMealId);
+
+    assertTickable(plan);
+    await setPlanMealEaten(user.id, plan.id, result.data.eaten === "true");
+    refresh();
+
+    return { status: "success" };
+  } catch (error) {
+    if (error instanceof PlannedMealNotFoundError) {
       return {
         ...previousState,
         status: "error",
@@ -60,7 +73,7 @@ export async function setMealEatenAction(
       };
     }
 
-    if (plan.date !== todayKey()) {
+    if (error instanceof PlannedMealNotTodayError) {
       return {
         ...previousState,
         status: "error",
@@ -68,11 +81,6 @@ export async function setMealEatenAction(
       };
     }
 
-    await setPlanMealEaten(user.id, plan.id, result.data.eaten === "true");
-    refresh();
-
-    return { status: "success" };
-  } catch (error) {
     console.error("Could not update the meal", error);
 
     return {
@@ -86,7 +94,7 @@ export async function setMealEatenAction(
 /**
  * Server action behind the swap picker on the Today page. Requires a signed-in
  * user, validates the submission, accepts today's unticked meals only, replaces
- * the template in place and refreshes the route.
+ * the Meal in place and refreshes the route.
  *
  * @param previousState State returned by the previous submit.
  * @param formData The plan row's `planMealId` and the new `mealId`.
@@ -118,30 +126,9 @@ export async function swapMealAction(
   try {
     const plan = await getPlannedMeal(user.id, planMealId);
 
-    if (!plan) {
-      return {
-        ...previousState,
-        status: "error",
-        formError: MISSING_PLAN_MESSAGE,
-      };
-    }
+    if (!plan) throw new PlannedMealNotFoundError(planMealId);
 
-    if (plan.date !== todayKey()) {
-      return {
-        ...previousState,
-        status: "error",
-        formError: "Only today's meals can be swapped. Reload the page.",
-      };
-    }
-
-    if (plan.eaten) {
-      return {
-        ...previousState,
-        status: "error",
-        formError: "Untick this meal before swapping it.",
-      };
-    }
-
+    assertSwappable(plan);
     await swapPlannedMeal(user.id, plan.id, mealId);
     refresh();
 
@@ -150,6 +137,30 @@ export async function swapMealAction(
       swappedName: typeof mealName === "string" ? mealName : "",
     };
   } catch (error) {
+    if (error instanceof PlannedMealNotFoundError) {
+      return {
+        ...previousState,
+        status: "error",
+        formError: MISSING_PLAN_MESSAGE,
+      };
+    }
+
+    if (error instanceof PlannedMealNotTodayError) {
+      return {
+        ...previousState,
+        status: "error",
+        formError: "Only today's meals can be swapped. Reload the page.",
+      };
+    }
+
+    if (error instanceof PlannedMealEatenError) {
+      return {
+        ...previousState,
+        status: "error",
+        formError: "Untick this meal before swapping it.",
+      };
+    }
+
     if (error instanceof PlanTargetNotFoundError) {
       return {
         ...previousState,

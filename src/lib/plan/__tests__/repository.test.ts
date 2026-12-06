@@ -3,13 +3,20 @@ import { connection } from "next/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { getPrisma } from "@/lib/db/prisma";
-import { PlanTargetNotFoundError } from "@/lib/plan/errors";
+import {
+  PlanDayPassedError,
+  PlannedMealEatenError,
+  PlannedMealNotFoundError,
+  PlannedMealNotTodayError,
+  PlanTargetNotFoundError,
+} from "@/lib/plan/errors";
 import {
   assignMeal,
   getPlannedMeal,
   getPlansForRange,
   getSlotPlanUsage,
   listPlansForSlot,
+  movePlannedMeal,
   removePlannedMeal,
   setPlanMealEaten,
   swapPlannedMeal,
@@ -38,6 +45,15 @@ const createdAt = new Date("2026-05-04T10:20:30.000Z");
 const ingredientCreatedAt = new Date("2026-01-02T03:04:05.678Z");
 const OATS_ID = "9f1c1f9e-0000-4000-8000-000000000001";
 const DATE = new Date(Date.UTC(2026, 9, 13));
+const YESTERDAY = new Date(Date.UTC(2026, 9, 12));
+const TOMORROW = new Date(Date.UTC(2026, 9, 14));
+/** The day the guarded writes treat as today: {@link DATE}. */
+const TODAY = "2026-10-13";
+
+/** The narrow read a refused write uses to explain itself. */
+function guardRow(overrides: Record<string, unknown> = {}) {
+  return { id: "plan-meal-1", date: DATE, eaten: false, ...overrides };
+}
 
 /** The same include shape plan reads embed: the meal, its items, ingredients. */
 const include = {
@@ -198,7 +214,7 @@ describe("assignMeal", () => {
     planMeal.count.mockResolvedValue(2);
     planMeal.create.mockResolvedValue(dbRow());
 
-    await assignMeal(testUser.id, DATE, "meal-slot-1", "meal-1");
+    await assignMeal(testUser.id, DATE, "meal-slot-1", "meal-1", TODAY);
 
     expect(planMeal.count).toHaveBeenCalledWith({
       where: { userId: testUser.id, date: DATE, mealSlotId: "meal-slot-1" },
@@ -217,7 +233,7 @@ describe("assignMeal", () => {
   test("checks that the user owns both the meal and the slot", async () => {
     planMeal.count.mockResolvedValue(0);
 
-    await assignMeal(testUser.id, DATE, "meal-slot-1", "meal-1");
+    await assignMeal(testUser.id, DATE, "meal-slot-1", "meal-1", TODAY);
 
     expect(meal.count).toHaveBeenCalledWith({
       where: { id: "meal-1", userId: testUser.id },
@@ -235,6 +251,7 @@ describe("assignMeal", () => {
       DATE,
       "meal-slot-1",
       "foreign-meal",
+      TODAY,
     ).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(PlanTargetNotFoundError);
@@ -250,6 +267,7 @@ describe("assignMeal", () => {
       DATE,
       "foreign-slot",
       "meal-1",
+      TODAY,
     ).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(PlanTargetNotFoundError);
@@ -257,33 +275,210 @@ describe("assignMeal", () => {
     expect(planMeal.create).not.toHaveBeenCalled();
   });
 
+  test("refuses a day that has passed, before any read", async () => {
+    await expect(
+      assignMeal(testUser.id, YESTERDAY, "meal-slot-1", "meal-1", TODAY),
+    ).rejects.toThrow(new PlanDayPassedError("2026-10-12"));
+    expect(meal.count).not.toHaveBeenCalled();
+    expect(planMeal.create).not.toHaveBeenCalled();
+  });
+
+  test("accepts a later day", async () => {
+    planMeal.count.mockResolvedValue(0);
+
+    await assignMeal(testUser.id, TOMORROW, "meal-slot-1", "meal-1", TODAY);
+
+    expect(planMeal.create).toHaveBeenCalledOnce();
+  });
+
   test("rethrows any other failure as is", async () => {
     const failure = new Error("connection terminated");
     planMeal.count.mockRejectedValue(failure);
 
     await expect(
-      assignMeal(testUser.id, DATE, "meal-slot-1", "meal-1"),
+      assignMeal(testUser.id, DATE, "meal-slot-1", "meal-1", TODAY),
     ).rejects.toBe(failure);
   });
 });
 
 describe("removePlannedMeal", () => {
-  test("deletes the user's row addressed by id", async () => {
+  test("deletes the user's row, guarded to today or later", async () => {
     planMeal.deleteMany.mockResolvedValue({ count: 1 });
 
-    await removePlannedMeal(testUser.id, "plan-meal-1");
+    await removePlannedMeal(testUser.id, "plan-meal-1", TODAY);
 
     expect(planMeal.deleteMany).toHaveBeenCalledWith({
-      where: { id: "plan-meal-1", userId: testUser.id },
+      where: {
+        id: "plan-meal-1",
+        userId: testUser.id,
+        date: { gte: DATE },
+      },
     });
+    expect(planMeal.findFirst).not.toHaveBeenCalled();
   });
 
   test("names the plan when the user has no row with that id", async () => {
     planMeal.deleteMany.mockResolvedValue({ count: 0 });
+    planMeal.findFirst.mockResolvedValue(null);
 
-    await expect(removePlannedMeal(testUser.id, "missing")).rejects.toThrow(
-      "Unknown plan meal: missing",
+    await expect(
+      removePlannedMeal(testUser.id, "missing", TODAY),
+    ).rejects.toThrow(new PlannedMealNotFoundError("missing"));
+    expect(planMeal.findFirst).toHaveBeenCalledWith({
+      where: { id: "missing", userId: testUser.id },
+      select: { id: true, date: true, eaten: true },
+    });
+  });
+
+  test("refuses a row on a day that has passed", async () => {
+    planMeal.deleteMany.mockResolvedValue({ count: 0 });
+    planMeal.findFirst.mockResolvedValue(guardRow({ date: YESTERDAY }));
+
+    await expect(
+      removePlannedMeal(testUser.id, "plan-meal-1", TODAY),
+    ).rejects.toThrow(new PlanDayPassedError("2026-10-12"));
+  });
+
+  test("reports a row that changed between the write and the check", async () => {
+    planMeal.deleteMany.mockResolvedValue({ count: 0 });
+    planMeal.findFirst.mockResolvedValue(guardRow());
+
+    await expect(
+      removePlannedMeal(testUser.id, "plan-meal-1", TODAY),
+    ).rejects.toThrow("Plan meal changed while saving: plan-meal-1");
+  });
+});
+
+describe("movePlannedMeal", () => {
+  test("moves the row to the end of another slot and day", async () => {
+    planMeal.findFirst.mockResolvedValue(guardRow());
+    planMeal.count.mockResolvedValue(3);
+    planMeal.updateMany.mockResolvedValue({ count: 1 });
+
+    await movePlannedMeal(
+      testUser.id,
+      "plan-meal-1",
+      TOMORROW,
+      "meal-slot-2",
+      TODAY,
     );
+
+    expect(mealSlot.count).toHaveBeenCalledWith({
+      where: { id: "meal-slot-2", goals: { userId: testUser.id } },
+    });
+    expect(planMeal.count).toHaveBeenCalledWith({
+      where: {
+        userId: testUser.id,
+        date: TOMORROW,
+        mealSlotId: "meal-slot-2",
+        id: { not: "plan-meal-1" },
+      },
+    });
+    expect(planMeal.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: "plan-meal-1",
+        userId: testUser.id,
+        date: { gte: DATE },
+      },
+      data: {
+        date: TOMORROW,
+        mealSlotId: "meal-slot-2",
+        sortOrder: 3,
+        eaten: false,
+      },
+    });
+  });
+
+  test("keeps the tick when the meal stays on today", async () => {
+    planMeal.findFirst.mockResolvedValue(guardRow({ eaten: true }));
+    planMeal.count.mockResolvedValue(0);
+    planMeal.updateMany.mockResolvedValue({ count: 1 });
+
+    await movePlannedMeal(
+      testUser.id,
+      "plan-meal-1",
+      DATE,
+      "meal-slot-2",
+      TODAY,
+    );
+
+    expect(planMeal.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { date: DATE, mealSlotId: "meal-slot-2", sortOrder: 0 },
+      }),
+    );
+  });
+
+  test("refuses to move into a day that has passed, before reading", async () => {
+    await expect(
+      movePlannedMeal(
+        testUser.id,
+        "plan-meal-1",
+        YESTERDAY,
+        "meal-slot-1",
+        TODAY,
+      ),
+    ).rejects.toThrow(new PlanDayPassedError("2026-10-12"));
+    expect(planMeal.findFirst).not.toHaveBeenCalled();
+    expect(planMeal.updateMany).not.toHaveBeenCalled();
+  });
+
+  test("refuses to move out of a day that has passed", async () => {
+    planMeal.findFirst.mockResolvedValue(guardRow({ date: YESTERDAY }));
+
+    await expect(
+      movePlannedMeal(
+        testUser.id,
+        "plan-meal-1",
+        TOMORROW,
+        "meal-slot-1",
+        TODAY,
+      ),
+    ).rejects.toThrow(new PlanDayPassedError("2026-10-12"));
+    expect(planMeal.updateMany).not.toHaveBeenCalled();
+  });
+
+  test("refuses a slot the user does not own", async () => {
+    mealSlot.count.mockResolvedValue(0);
+
+    const failure = await movePlannedMeal(
+      testUser.id,
+      "plan-meal-1",
+      TOMORROW,
+      "foreign-slot",
+      TODAY,
+    ).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(PlanTargetNotFoundError);
+    expect((failure as PlanTargetNotFoundError).target).toBe("slot");
+    expect(planMeal.updateMany).not.toHaveBeenCalled();
+  });
+
+  test("names the plan when the user has no row with that id", async () => {
+    planMeal.findFirst.mockResolvedValue(null);
+
+    await expect(
+      movePlannedMeal(testUser.id, "missing", TOMORROW, "meal-slot-1", TODAY),
+    ).rejects.toThrow(new PlannedMealNotFoundError("missing"));
+    expect(planMeal.updateMany).not.toHaveBeenCalled();
+  });
+
+  test("re-checks a row that vanished or passed while moving", async () => {
+    planMeal.findFirst
+      .mockResolvedValueOnce(guardRow())
+      .mockResolvedValueOnce(null);
+    planMeal.count.mockResolvedValue(0);
+    planMeal.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      movePlannedMeal(
+        testUser.id,
+        "plan-meal-1",
+        TOMORROW,
+        "meal-slot-1",
+        TODAY,
+      ),
+    ).rejects.toThrow(PlannedMealNotFoundError);
   });
 });
 
@@ -343,58 +538,88 @@ describe("getSlotPlanUsage", () => {
 });
 
 describe("setPlanMealEaten", () => {
-  test("writes the tick scoped to the owner", async () => {
+  test("writes the tick scoped to the owner and today", async () => {
     planMeal.updateMany.mockResolvedValue({ count: 1 });
 
-    await setPlanMealEaten(testUser.id, "plan-1", true);
+    await setPlanMealEaten(testUser.id, "plan-1", true, TODAY);
 
     expect(planMeal.updateMany).toHaveBeenCalledWith({
-      where: { id: "plan-1", userId: testUser.id },
+      where: { id: "plan-1", userId: testUser.id, date: DATE },
       data: { eaten: true },
     });
   });
 
   test("throws when the user has no such plan", async () => {
     planMeal.updateMany.mockResolvedValue({ count: 0 });
+    planMeal.findFirst.mockResolvedValue(null);
 
     await expect(
-      setPlanMealEaten(testUser.id, "foreign", false),
-    ).rejects.toThrow("Unknown plan meal: foreign");
+      setPlanMealEaten(testUser.id, "foreign", false, TODAY),
+    ).rejects.toThrow(new PlannedMealNotFoundError("foreign"));
+  });
+
+  test.each([
+    ["a future", TOMORROW, "2026-10-14"],
+    ["a past", YESTERDAY, "2026-10-12"],
+  ])("refuses a meal on %s day", async (_label, date, key) => {
+    planMeal.updateMany.mockResolvedValue({ count: 0 });
+    planMeal.findFirst.mockResolvedValue(guardRow({ date }));
+
+    await expect(
+      setPlanMealEaten(testUser.id, "plan-meal-1", true, TODAY),
+    ).rejects.toThrow(new PlannedMealNotTodayError(key));
   });
 });
 
 describe("swapPlannedMeal", () => {
-  test("replaces the template of an uneaten row in place", async () => {
+  test("replaces the template of today's uneaten row in place", async () => {
     meal.count.mockResolvedValue(1);
     planMeal.updateMany.mockResolvedValue({ count: 1 });
 
-    await swapPlannedMeal(testUser.id, "plan-1", "meal-2");
+    await swapPlannedMeal(testUser.id, "plan-1", "meal-2", TODAY);
 
     expect(meal.count).toHaveBeenCalledWith({
       where: { id: "meal-2", userId: testUser.id },
     });
     expect(planMeal.updateMany).toHaveBeenCalledWith({
-      where: { id: "plan-1", userId: testUser.id, eaten: false },
+      where: { id: "plan-1", userId: testUser.id, eaten: false, date: DATE },
       data: { mealId: "meal-2" },
     });
   });
 
   test("refuses a template the user doesn't own, before writing", async () => {
     meal.count.mockResolvedValue(0);
-    planMeal.updateMany.mockClear();
 
     await expect(
-      swapPlannedMeal(testUser.id, "plan-1", "foreign"),
+      swapPlannedMeal(testUser.id, "plan-1", "foreign", TODAY),
     ).rejects.toBeInstanceOf(PlanTargetNotFoundError);
     expect(planMeal.updateMany).not.toHaveBeenCalled();
   });
 
-  test("throws when the row is ticked or isn't the user's", async () => {
-    meal.count.mockResolvedValue(1);
+  test("throws when the row isn't the user's", async () => {
     planMeal.updateMany.mockResolvedValue({ count: 0 });
+    planMeal.findFirst.mockResolvedValue(null);
 
     await expect(
-      swapPlannedMeal(testUser.id, "plan-1", "meal-2"),
-    ).rejects.toThrow("No uneaten plan meal: plan-1");
+      swapPlannedMeal(testUser.id, "plan-1", "meal-2", TODAY),
+    ).rejects.toThrow(new PlannedMealNotFoundError("plan-1"));
+  });
+
+  test("refuses a ticked row", async () => {
+    planMeal.updateMany.mockResolvedValue({ count: 0 });
+    planMeal.findFirst.mockResolvedValue(guardRow({ eaten: true }));
+
+    await expect(
+      swapPlannedMeal(testUser.id, "plan-meal-1", "meal-2", TODAY),
+    ).rejects.toThrow(new PlannedMealEatenError("plan-meal-1"));
+  });
+
+  test("refuses a row on another day", async () => {
+    planMeal.updateMany.mockResolvedValue({ count: 0 });
+    planMeal.findFirst.mockResolvedValue(guardRow({ date: TOMORROW }));
+
+    await expect(
+      swapPlannedMeal(testUser.id, "plan-meal-1", "meal-2", TODAY),
+    ).rejects.toThrow(PlannedMealNotTodayError);
   });
 });

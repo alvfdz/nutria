@@ -8,7 +8,11 @@ import {
 } from "@/app/(app)/calendar/actions";
 import { requireUser } from "@/lib/auth/session";
 import { addDays, dbDateFromKey, todayKey } from "@/lib/calendar/week";
-import { PlanTargetNotFoundError } from "@/lib/plan/errors";
+import {
+  PlanDayPassedError,
+  PlannedMealNotFoundError,
+  PlanTargetNotFoundError,
+} from "@/lib/plan/errors";
 import {
   initialAssignMealState,
   initialRemoveMealState,
@@ -146,6 +150,27 @@ describe("assignMealAction", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  test("refuses a day that passed while the meal was being planned", async () => {
+    vi.mocked(assignMeal).mockRejectedValue(new PlanDayPassedError(TOMORROW));
+
+    const state = await assignMealAction(
+      initialAssignMealState,
+      makeAssignMealFormData({
+        date: TOMORROW,
+        mealSlotId: SLOT_ID,
+        mealId: MEAL_ID,
+      }),
+    );
+
+    expect(state).toMatchObject({
+      status: "error",
+      formError:
+        "That day has passed. Plans can only be changed for today or later.",
+    });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
   test("reports field errors for an invalid submission", async () => {
     const state = await assignMealAction(
       initialAssignMealState,
@@ -260,6 +285,36 @@ describe("removeMealAction", () => {
     });
     expect(removePlannedMeal).not.toHaveBeenCalled();
   });
+
+  test.each([
+    [
+      "a day that passed",
+      new PlanDayPassedError(TOMORROW),
+      "That day has passed. Plans can only be changed for today or later.",
+    ],
+    [
+      "a plan that vanished",
+      new PlannedMealNotFoundError(PLAN_ID),
+      "That planned meal no longer exists. Reload the page.",
+    ],
+  ])(
+    "reports %s while the meal was being removed",
+    async (_name, error, message) => {
+      vi.mocked(getPlannedMeal).mockResolvedValue(
+        makePlannedMeal({ id: PLAN_ID, date: TOMORROW }),
+      );
+      vi.mocked(removePlannedMeal).mockRejectedValue(error);
+
+      const state = await removeMealAction(
+        initialRemoveMealState,
+        makeRemoveMealFormData({ planMealId: PLAN_ID }),
+      );
+
+      expect(state).toMatchObject({ status: "error", formError: message });
+      expect(refresh).not.toHaveBeenCalled();
+      expect(console.error).not.toHaveBeenCalled();
+    },
+  );
 
   test("returns a form error when the repository throws", async () => {
     vi.mocked(getPlannedMeal).mockRejectedValue(new Error("database down"));
