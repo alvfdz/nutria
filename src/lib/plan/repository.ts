@@ -120,7 +120,8 @@ async function findGuardedRow(
  * @param planMealId Identifier of the plan row.
  * @param rule The rule the write enforced; throws its typed error on a refusal.
  * @throws {PlannedMealNotFoundError} If the user has no such row.
- * @throws The rule's own error, if the row breaks it.
+ * @throws {PlanDayPassedError | PlannedMealNotTodayError | PlannedMealEatenError}
+ * The rule's own error, if the row breaks it.
  * @throws {Error} If the row passes now: it changed while the write ran.
  */
 async function explainMissedWrite(
