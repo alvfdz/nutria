@@ -11,7 +11,12 @@ import {
   type MealWithItems,
 } from "@/lib/meals/repository";
 import { PlannedMealNotFoundError, PlanTargetNotFoundError } from "./errors";
-import { assertDayOpen, assertSwappable, assertTickable } from "./rules";
+import {
+  assertDayOpen,
+  assertSwappable,
+  assertTickable,
+  type GuardedRow,
+} from "./rules";
 import type { PlannedMeal, SlotPlanUsage } from "./types";
 
 /** A plan row as reads ask for it: the meal with its ordered items embedded. */
@@ -88,9 +93,6 @@ export async function getPlannedMeal(
 
   return row ? toPlannedMeal(row) : null;
 }
-
-/** What a rule needs to know about a plan row: its id, day and tick. */
-type GuardedRow = Pick<PlannedMeal, "id" | "date" | "eaten">;
 
 /**
  * Reads the fields the plan rules look at, for one of the user's rows.

@@ -12,6 +12,9 @@ import type { PlannedMeal } from "./types";
  * them on every write. Pure, so both sides can import them.
  */
 
+/** What the rules need to know about a Planned meal: its id, day and tick. */
+export type GuardedRow = Pick<PlannedMeal, "id" | "date" | "eaten">;
+
 /**
  * Checks that a day can still be planned on: meals can be planned, moved and
  * removed only for today or later.
@@ -49,7 +52,7 @@ export function assertTickable(
  * @throws {PlannedMealEatenError} If the meal is ticked.
  */
 export function assertSwappable(
-  plan: Pick<PlannedMeal, "id" | "date" | "eaten">,
+  plan: GuardedRow,
   today: string = todayKey(),
 ): void {
   assertTickable(plan, today);
