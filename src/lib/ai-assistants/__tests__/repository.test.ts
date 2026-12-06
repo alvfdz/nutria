@@ -33,7 +33,6 @@ function tokenRow(overrides: Record<string, unknown> = {}) {
     clientId: "client-1",
     userId: testUser.id,
     sessionId: null,
-    session: null,
     resources: [MCP_URL],
     scopes: ["nutria", "offline_access"],
     expiresAt: LATER,
@@ -82,7 +81,6 @@ describe("findAccessGrant", () => {
       where: { token: hashToken("the-token") },
       include: {
         client: { select: { disabled: true } },
-        session: { select: { expiresAt: true } },
       },
     });
   });
@@ -97,9 +95,9 @@ describe("findAccessGrant", () => {
     });
   });
 
-  test("accepts a token whose browser session is still signed in", async () => {
+  test("accepts a token whose browser session has ended", async () => {
     prisma.oauthAccessToken.findUnique.mockResolvedValue(
-      tokenRow({ sessionId: "session-1", session: { expiresAt: LATER } }),
+      tokenRow({ sessionId: "session-1" }),
     );
 
     await expect(findAccessGrant("the-token", NOW)).resolves.toMatchObject({
@@ -145,18 +143,6 @@ describe("findAccessGrant", () => {
 
     prisma.oauthAccessToken.findUnique.mockResolvedValue(
       tokenRow({ expiresAt: NOW }),
-    );
-    expect(await refusal()).toBe("expired");
-  });
-
-  test("refuses a token whose browser session has ended", async () => {
-    prisma.oauthAccessToken.findUnique.mockResolvedValue(
-      tokenRow({ sessionId: "session-1", session: { expiresAt: EARLIER } }),
-    );
-    expect(await refusal()).toBe("expired");
-
-    prisma.oauthAccessToken.findUnique.mockResolvedValue(
-      tokenRow({ sessionId: "session-1", session: null }),
     );
     expect(await refusal()).toBe("expired");
   });

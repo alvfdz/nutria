@@ -11,9 +11,10 @@ import type { AccessGrant, ConsentClient } from "./types";
  * Resolves an access token presented to the MCP endpoint to the grant behind
  * it. The token is looked up by its hash in the rows Better Auth's OAuth
  * provider issued, and checked the way the provider's own introspection
- * checks it: not expired, not revoked, its client not disabled, and, when it
- * was issued in a browser session, that session still signed in. On top of
- * that it must carry the {@link NUTRIA_SCOPE} scope and, when it names its
+ * checks it: not expired, not revoked, its client not disabled. It does not
+ * depend on the browser session it was approved in: signing out, or that
+ * session expiring, leaves a Connected app connected. On top of that it must
+ * carry the {@link NUTRIA_SCOPE} scope and, when it names its
  * audience, be meant for the MCP endpoint.
  *
  * Tokens are issued per Owner, so this is the lookup every MCP request's
@@ -33,7 +34,6 @@ export async function findAccessGrant(
     where: { token: hashToken(token) },
     include: {
       client: { select: { disabled: true } },
-      session: { select: { expiresAt: true } },
     },
   });
 
@@ -42,9 +42,6 @@ export async function findAccessGrant(
     throw new InvalidAccessTokenError("revoked");
   }
   if (row.expiresAt <= now) throw new InvalidAccessTokenError("expired");
-  if (row.sessionId && !(row.session && row.session.expiresAt > now)) {
-    throw new InvalidAccessTokenError("expired");
-  }
   if (row.resources.length > 0 && !row.resources.includes(mcpUrl())) {
     throw new InvalidAccessTokenError("insufficient");
   }

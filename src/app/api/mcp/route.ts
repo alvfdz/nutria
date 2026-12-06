@@ -87,7 +87,6 @@ async function handle(request: Request): Promise<Response> {
         clientId: grant.clientId,
         scopes: grant.scopes,
         resource: new URL(mcpUrl()),
-        extra: { ownerId: grant.ownerId },
       },
     });
     return withCors(response);

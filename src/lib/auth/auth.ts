@@ -83,8 +83,8 @@ function createOAuthProvider() {
     storeTokens: { hash: async (token) => hashToken(token) },
     allowDynamicClientRegistration: true,
     allowUnauthenticatedClientRegistration: true,
-    // Lets native clients that leave `application_type` out (Cursor, older
-    // Claude Code) register their loopback callbacks.
+    // Lets native clients that leave `application_type` out register their
+    // loopback callbacks.
     clientRegistrationDefaultApplicationType: "infer",
     resources: [
       {

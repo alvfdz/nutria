@@ -1,6 +1,6 @@
 import { computeMacroBudget, computeSlotBudget } from "@/lib/goals/budget";
 import type { Goals } from "@/lib/goals/types";
-import type { AssistantBudget } from "./types";
+import type { AssistantBudget } from "./schema";
 
 /**
  * Shapes the Owner's stored goals into the Budget `get_budget` returns:

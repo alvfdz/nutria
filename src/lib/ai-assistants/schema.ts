@@ -39,3 +39,9 @@ export const getBudgetOutputShape = {
     .nullable()
     .describe("The Owner's Budget, or null when none is set yet"),
 };
+
+/** One Meal Slot as `get_budget` reports it. */
+export type AssistantMealSlot = z.infer<typeof assistantMealSlotSchema>;
+
+/** The Owner's Budget as `get_budget` reports it. */
+export type AssistantBudget = z.infer<typeof assistantBudgetSchema>;
