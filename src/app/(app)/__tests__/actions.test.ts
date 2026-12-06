@@ -9,7 +9,12 @@ import {
 } from "@/app/(app)/actions";
 import { requireUser } from "@/lib/auth/session";
 import { addDays, todayKey } from "@/lib/calendar/week";
-import { PlanTargetNotFoundError } from "@/lib/plan/errors";
+import {
+  PlannedMealEatenError,
+  PlannedMealNotFoundError,
+  PlannedMealNotTodayError,
+  PlanTargetNotFoundError,
+} from "@/lib/plan/errors";
 import {
   initialSetMealEatenState,
   initialSwapMealState,
@@ -132,6 +137,31 @@ describe("setMealEatenAction", () => {
     expect(setPlanMealEaten).not.toHaveBeenCalled();
   });
 
+  test.each([
+    [
+      "a day that ended",
+      new PlannedMealNotTodayError(todayKey()),
+      "Only today's meals can be ticked. Reload the page.",
+    ],
+    [
+      "a plan that vanished",
+      new PlannedMealNotFoundError(PLAN_ID),
+      "That planned meal no longer exists. Reload the page.",
+    ],
+  ])(
+    "reports %s while the tick was being saved",
+    async (_name, error, message) => {
+      vi.mocked(getPlannedMeal).mockResolvedValue(plan());
+      vi.mocked(setPlanMealEaten).mockRejectedValue(error);
+
+      const state = await setMealEatenAction(initialSetMealEatenState, tick());
+
+      expect(state).toMatchObject({ status: "error", formError: message });
+      expect(refresh).not.toHaveBeenCalled();
+      expect(console.error).not.toHaveBeenCalled();
+    },
+  );
+
   test("reports a failed write without refreshing", async () => {
     vi.mocked(getPlannedMeal).mockResolvedValue(plan());
     vi.mocked(setPlanMealEaten).mockRejectedValue(new Error("db down"));
@@ -230,6 +260,36 @@ describe("swapMealAction", () => {
     );
     expect(console.error).not.toHaveBeenCalled();
   });
+
+  test.each([
+    [
+      "a tick",
+      new PlannedMealEatenError(PLAN_ID),
+      "Untick this meal before swapping it.",
+    ],
+    [
+      "a day that ended",
+      new PlannedMealNotTodayError(todayKey()),
+      "Only today's meals can be swapped. Reload the page.",
+    ],
+    [
+      "a plan that vanished",
+      new PlannedMealNotFoundError(PLAN_ID),
+      "That planned meal no longer exists. Reload the page.",
+    ],
+  ])(
+    "reports %s landing while the swap was being saved",
+    async (_name, error, message) => {
+      vi.mocked(getPlannedMeal).mockResolvedValue(plan());
+      vi.mocked(swapPlannedMeal).mockRejectedValue(error);
+
+      const state = await swapMealAction(initialSwapMealState, swap());
+
+      expect(state).toMatchObject({ status: "error", formError: message });
+      expect(refresh).not.toHaveBeenCalled();
+      expect(console.error).not.toHaveBeenCalled();
+    },
+  );
 
   test("reports a failed write without refreshing", async () => {
     vi.mocked(getPlannedMeal).mockResolvedValue(plan());
