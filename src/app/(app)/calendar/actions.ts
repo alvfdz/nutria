@@ -3,14 +3,19 @@
 import { refresh } from "next/cache";
 
 import { requireUser } from "@/lib/auth/session";
-import { dbDateFromKey, todayKey } from "@/lib/calendar/week";
-import { PlanTargetNotFoundError } from "@/lib/plan/errors";
+import { dbDateFromKey } from "@/lib/calendar/week";
+import {
+  PlanDayPassedError,
+  PlannedMealNotFoundError,
+  PlanTargetNotFoundError,
+} from "@/lib/plan/errors";
 import type { AssignMealState, RemoveMealState } from "@/lib/plan/form-state";
 import {
   assignMeal,
   getPlannedMeal,
   removePlannedMeal,
 } from "@/lib/plan/repository";
+import { assertDayOpen } from "@/lib/plan/rules";
 import {
   parseAssignMealFormData,
   parseRemoveMealFormData,
@@ -20,10 +25,13 @@ import {
 const PAST_DAY_MESSAGE =
   "That day has passed. Plans can only be changed for today or later.";
 
+/** Message shown when a plan row has vanished, e.g. removed in another tab. */
+const MISSING_PLAN_MESSAGE =
+  "That planned meal no longer exists. Reload the page.";
+
 /**
  * Server action behind the assign dialog. Requires a signed-in user,
- * validates the submission, refuses a
- * day before today, plans the template, and refreshes the route so the slot
+ * validates the submission, plans the template under the plan's date rules, and refreshes the route so the slot
  * re-renders with the new meal.
  *
  * @param previousState State returned by the previous submit.
@@ -51,16 +59,12 @@ export async function assignMealAction(
   }
 
   const { date, mealSlotId, mealId } = result.data;
-
-  // Defense in depth: the board hides its controls on past days, but the
-  // action refuses them on its own too.
-  if (date < todayKey()) {
-    return { ...previousState, status: "error", formError: PAST_DAY_MESSAGE };
-  }
-
   const mealName = formData.get("mealName");
 
   try {
+    // The board hides its controls on past days and the repository refuses
+    // them too; checking here first spares the database a round trip.
+    assertDayOpen(date);
     await assignMeal(user.id, dbDateFromKey(date), mealSlotId, mealId);
     refresh();
 
@@ -69,6 +73,10 @@ export async function assignMealAction(
       assignedName: typeof mealName === "string" ? mealName : "",
     };
   } catch (error) {
+    if (error instanceof PlanDayPassedError) {
+      return { ...previousState, status: "error", formError: PAST_DAY_MESSAGE };
+    }
+
     // The meal or slot was deleted in another tab, or the ids are not the
     // user's: either way the board is stale.
     if (error instanceof PlanTargetNotFoundError) {
@@ -94,8 +102,7 @@ export async function assignMealAction(
 
 /**
  * Server action behind a slot card's remove button. Requires a signed-in user,
- * validates the id, refuses
- * a plan on a day before today, removes it, and refreshes the route.
+ * validates the id, removes the plan under the plan's date rules, and refreshes the route.
  *
  * @param previousState State returned by the previous submit.
  * @param formData Submission of the remove form.
@@ -124,23 +131,26 @@ export async function removeMealAction(
   try {
     const plan = await getPlannedMeal(user.id, result.data.planMealId);
 
-    if (!plan) {
-      return {
-        ...previousState,
-        status: "error",
-        formError: "That planned meal no longer exists. Reload the page.",
-      };
-    }
+    if (!plan) throw new PlannedMealNotFoundError(result.data.planMealId);
 
-    if (plan.date < todayKey()) {
-      return { ...previousState, status: "error", formError: PAST_DAY_MESSAGE };
-    }
-
+    assertDayOpen(plan.date);
     await removePlannedMeal(user.id, plan.id);
     refresh();
 
     return { status: "success", removedName: plan.meal.name };
   } catch (error) {
+    if (error instanceof PlannedMealNotFoundError) {
+      return {
+        ...previousState,
+        status: "error",
+        formError: MISSING_PLAN_MESSAGE,
+      };
+    }
+
+    if (error instanceof PlanDayPassedError) {
+      return { ...previousState, status: "error", formError: PAST_DAY_MESSAGE };
+    }
+
     console.error("Could not remove the meal from the plan", error);
 
     return {

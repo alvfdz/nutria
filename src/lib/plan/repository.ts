@@ -10,7 +10,8 @@ import {
   toMeal,
   type MealWithItems,
 } from "@/lib/meals/repository";
-import { PlanTargetNotFoundError } from "./errors";
+import { PlannedMealNotFoundError, PlanTargetNotFoundError } from "./errors";
+import { assertDayOpen, assertSwappable, assertTickable } from "./rules";
 import type { PlannedMeal, SlotPlanUsage } from "./types";
 
 /** A plan row as reads ask for it: the meal with its ordered items embedded. */
@@ -88,6 +89,54 @@ export async function getPlannedMeal(
   return row ? toPlannedMeal(row) : null;
 }
 
+/** What a rule needs to know about a plan row: its id, day and tick. */
+type GuardedRow = Pick<PlannedMeal, "id" | "date" | "eaten">;
+
+/**
+ * Reads the fields the plan rules look at, for one of the user's rows.
+ *
+ * @param userId Owner of the plan.
+ * @param planMealId Identifier of the plan row.
+ * @returns The row's id, day and tick, or `null` when the user has no such row.
+ */
+async function findGuardedRow(
+  userId: string,
+  planMealId: string,
+): Promise<GuardedRow | null> {
+  const row = await getPrisma().planMeal.findFirst({
+    where: { id: planMealId, userId },
+    select: { id: true, date: true, eaten: true },
+  });
+
+  return row ? { ...row, date: keyFromDbDate(row.date) } : null;
+}
+
+/**
+ * Explains why a guarded write matched no row. Writes carry their rule in the
+ * `where` filter, so a row can't slip past it between a check and the write;
+ * only when nothing matched is the row read again to name the reason.
+ *
+ * @param userId Owner of the plan.
+ * @param planMealId Identifier of the plan row.
+ * @param rule The rule the write enforced; throws its typed error on a refusal.
+ * @throws {PlannedMealNotFoundError} If the user has no such row.
+ * @throws The rule's own error, if the row breaks it.
+ * @throws {Error} If the row passes now: it changed while the write ran.
+ */
+async function explainMissedWrite(
+  userId: string,
+  planMealId: string,
+  rule: (row: GuardedRow) => void,
+): Promise<never> {
+  const row = await findGuardedRow(userId, planMealId);
+
+  if (!row) throw new PlannedMealNotFoundError(planMealId);
+
+  rule(row);
+
+  throw new Error(`Plan meal changed while saving: ${planMealId}`);
+}
+
 /**
  * Plans a meal into a slot on a day. The position is appended after whatever
  * is already in the slot; the same template may be planned into the same slot
@@ -101,6 +150,8 @@ export async function getPlannedMeal(
  * @param date The day to plan on, at UTC midnight.
  * @param mealSlotId The Goals slot to fill.
  * @param mealId The template to plan.
+ * @param today The current day, `YYYY-MM-DD`; defaults to today.
+ * @throws {PlanDayPassedError} If the day is before today.
  * @throws {PlanTargetNotFoundError} If the user owns no such meal or slot.
  */
 export async function assignMeal(
@@ -108,7 +159,10 @@ export async function assignMeal(
   date: Date,
   mealSlotId: string,
   mealId: string,
+  today: string = todayKey(),
 ): Promise<void> {
+  assertDayOpen(keyFromDbDate(date), today);
+
   const prisma = getPrisma();
   const [ownedMeals, ownedSlots] = await Promise.all([
     prisma.meal.count({ where: { id: mealId, userId } }),
@@ -128,65 +182,137 @@ export async function assignMeal(
 }
 
 /**
- * Removes a plan row of the user.
+ * Moves a plan row of the user to another slot and/or day, appended after
+ * whatever is already there. Both the day it leaves and the day it lands on
+ * must be today or later. A meal moved off today loses its tick, since a
+ * later day's meal can't have been eaten yet.
  *
  * @param userId Owner of the plan.
- * @param planMealId Identifier of the plan row to remove.
- * @throws {Error} If the user has no plan with that id.
+ * @param planMealId Identifier of the plan row to move.
+ * @param date The day to move it to, at UTC midnight.
+ * @param mealSlotId The Goals slot to move it into.
+ * @param today The current day, `YYYY-MM-DD`; defaults to today.
+ * @throws {PlanDayPassedError} If either day is before today.
+ * @throws {PlanTargetNotFoundError} If the user owns no such slot.
+ * @throws {PlannedMealNotFoundError} If the user has no plan with that id.
  */
-export async function removePlannedMeal(
+export async function movePlannedMeal(
   userId: string,
   planMealId: string,
+  date: Date,
+  mealSlotId: string,
+  today: string = todayKey(),
 ): Promise<void> {
-  // `deleteMany` so the owner can sit in the filter; a foreign id then
-  // matches nothing and is reported exactly like a missing one.
-  const { count } = await getPrisma().planMeal.deleteMany({
-    where: { id: planMealId, userId },
+  const target = keyFromDbDate(date);
+  assertDayOpen(target, today);
+
+  const prisma = getPrisma();
+  const [ownedSlots, row] = await Promise.all([
+    prisma.mealSlot.count({ where: { id: mealSlotId, goals: { userId } } }),
+    findGuardedRow(userId, planMealId),
+  ]);
+
+  if (ownedSlots === 0) throw new PlanTargetNotFoundError("slot", mealSlotId);
+  if (!row) throw new PlannedMealNotFoundError(planMealId);
+  assertDayOpen(row.date, today);
+
+  // The row itself doesn't count, so moving within its own slot sends it to
+  // the end without leaving a gap.
+  const sortOrder = await prisma.planMeal.count({
+    where: { userId, date, mealSlotId, id: { not: planMealId } },
+  });
+
+  const { count } = await prisma.planMeal.updateMany({
+    where: { id: planMealId, userId, date: { gte: dbDateFromKey(today) } },
+    data: {
+      date,
+      mealSlotId,
+      sortOrder,
+      ...(target !== today && { eaten: false }),
+    },
   });
 
   if (count === 0) {
-    throw new Error(`Unknown plan meal: ${planMealId}`);
+    await explainMissedWrite(userId, planMealId, (missed) =>
+      assertDayOpen(missed.date, today),
+    );
   }
 }
 
 /**
- * Records whether a plan row of the user has been eaten.
+ * Removes a plan row of the user, as long as its day is today or later.
+ *
+ * @param userId Owner of the plan.
+ * @param planMealId Identifier of the plan row to remove.
+ * @param today The current day, `YYYY-MM-DD`; defaults to today.
+ * @throws {PlannedMealNotFoundError} If the user has no plan with that id.
+ * @throws {PlanDayPassedError} If the plan's day is before today.
+ */
+export async function removePlannedMeal(
+  userId: string,
+  planMealId: string,
+  today: string = todayKey(),
+): Promise<void> {
+  // `deleteMany` so the owner and the rule can sit in the filter; a foreign
+  // id then matches nothing and is reported exactly like a missing one.
+  const { count } = await getPrisma().planMeal.deleteMany({
+    where: { id: planMealId, userId, date: { gte: dbDateFromKey(today) } },
+  });
+
+  if (count === 0) {
+    await explainMissedWrite(userId, planMealId, (row) =>
+      assertDayOpen(row.date, today),
+    );
+  }
+}
+
+/**
+ * Records whether one of today's plan rows of the user has been eaten.
  *
  * @param userId Owner of the plan.
  * @param planMealId Identifier of the plan row.
  * @param eaten Whether the meal counts as eaten.
- * @throws {Error} If the user has no plan with that id.
+ * @param today The current day, `YYYY-MM-DD`; defaults to today.
+ * @throws {PlannedMealNotFoundError} If the user has no plan with that id.
+ * @throws {PlannedMealNotTodayError} If the plan isn't on today.
  */
 export async function setPlanMealEaten(
   userId: string,
   planMealId: string,
   eaten: boolean,
+  today: string = todayKey(),
 ): Promise<void> {
   const { count } = await getPrisma().planMeal.updateMany({
-    where: { id: planMealId, userId },
+    where: { id: planMealId, userId, date: dbDateFromKey(today) },
     data: { eaten },
   });
 
   if (count === 0) {
-    throw new Error(`Unknown plan meal: ${planMealId}`);
+    await explainMissedWrite(userId, planMealId, (row) =>
+      assertTickable(row, today),
+    );
   }
 }
 
 /**
- * Replaces the template of an uneaten plan row in place, so the row keeps its
- * id, slot and position. The eaten filter sits in the write itself, so a tick
- * landing just before the swap can't be overwritten.
+ * Replaces the template of one of today's uneaten plan rows in place, so the
+ * row keeps its id, slot and position. The rule sits in the write itself, so
+ * a tick landing just before the swap can't be overwritten.
  *
  * @param userId Owner of the plan.
  * @param planMealId Identifier of the plan row.
  * @param mealId The template to plan instead.
+ * @param today The current day, `YYYY-MM-DD`; defaults to today.
  * @throws {PlanTargetNotFoundError} If the user owns no such template.
- * @throws {Error} If the user has no uneaten plan with that id.
+ * @throws {PlannedMealNotFoundError} If the user has no plan with that id.
+ * @throws {PlannedMealNotTodayError} If the plan isn't on today.
+ * @throws {PlannedMealEatenError} If the plan is ticked.
  */
 export async function swapPlannedMeal(
   userId: string,
   planMealId: string,
   mealId: string,
+  today: string = todayKey(),
 ): Promise<void> {
   const prisma = getPrisma();
 
@@ -195,12 +321,19 @@ export async function swapPlannedMeal(
   }
 
   const { count } = await prisma.planMeal.updateMany({
-    where: { id: planMealId, userId, eaten: false },
+    where: {
+      id: planMealId,
+      userId,
+      eaten: false,
+      date: dbDateFromKey(today),
+    },
     data: { mealId },
   });
 
   if (count === 0) {
-    throw new Error(`No uneaten plan meal: ${planMealId}`);
+    await explainMissedWrite(userId, planMealId, (row) =>
+      assertSwappable(row, today),
+    );
   }
 }
 
