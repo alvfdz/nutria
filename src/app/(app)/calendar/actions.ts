@@ -62,8 +62,9 @@ export async function assignMealAction(
   const mealName = formData.get("mealName");
 
   try {
-    // The board hides its controls on past days and the repository refuses
-    // them too; checking here first spares the database a round trip.
+    // The board hides its controls on past days. The action refuses them
+    // before writing; the repository enforces the same rule for every other
+    // caller, and its refusals are mapped below too.
     assertDayOpen(date);
     await assignMeal(user.id, dbDateFromKey(date), mealSlotId, mealId);
     refresh();
