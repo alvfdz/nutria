@@ -1,8 +1,16 @@
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { allowOnlyFirstUser, getAuth } from "@/lib/auth/auth";
+import { hashToken } from "@/lib/ai-assistants/tokens";
+import {
+  ACCESS_TOKEN_TTL_SECONDS,
+  allowOnlyFirstUser,
+  getAuth,
+  REFRESH_TOKEN_TTL_SECONDS,
+  REGISTRATION_RATE_LIMIT,
+} from "@/lib/auth/auth";
 import { CLIENT_IP_HEADER } from "@/lib/auth/client-ip";
 import { SIGN_UP_CLOSED } from "@/lib/auth/errors";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@/lib/auth/limits";
@@ -17,6 +25,9 @@ vi.mock("better-auth", () => ({
 vi.mock("better-auth/adapters/prisma", () => ({
   prismaAdapter: vi.fn(() => "prisma-adapter"),
 }));
+vi.mock("@better-auth/oauth-provider", () => ({
+  oauthProvider: vi.fn(() => "oauth-provider"),
+}));
 
 const prisma = { user: { count: vi.fn() } };
 
@@ -24,7 +35,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getPrisma).mockReturnValue(prisma as never);
   delete (globalThis as { __nutriaAuth?: unknown }).__nutriaAuth;
+  vi.stubEnv("BETTER_AUTH_URL", "https://nutria.example.com");
 });
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+/** The options Nutria handed the OAuth provider plugin. */
+function oauthOptions() {
+  getAuth();
+  return vi.mocked(oauthProvider).mock.calls[0][0];
+}
 
 describe("allowOnlyFirstUser", () => {
   test("lets the first account through", async () => {
@@ -76,8 +98,81 @@ describe("getAuth", () => {
     });
   });
 
+  test("makes Nutria the authorization server for AI assistants", () => {
+    getAuth();
+
+    const options = vi.mocked(betterAuth).mock.calls[0][0];
+    expect(options.plugins).toEqual(["oauth-provider"]);
+  });
+
   test("builds the instance once and reuses it", () => {
     expect(getAuth()).toBe(getAuth());
     expect(betterAuth).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("OAuth provider", () => {
+  test("signs in on the login screen and asks on the consent screen", () => {
+    expect(oauthOptions()).toMatchObject({
+      loginPage: "/login",
+      consentPage: "/consent",
+    });
+  });
+
+  test("offers one scope, plus offline_access for a refresh token", () => {
+    expect(oauthOptions().scopes).toEqual(["nutria", "offline_access"]);
+  });
+
+  test("offers the authorization code and refresh grants only", () => {
+    expect(oauthOptions().grantTypes).toEqual([
+      "authorization_code",
+      "refresh_token",
+    ]);
+  });
+
+  test("issues one-hour access tokens and 90-day refresh tokens", () => {
+    expect(ACCESS_TOKEN_TTL_SECONDS).toBe(3600);
+    expect(REFRESH_TOKEN_TTL_SECONDS).toBe(90 * 24 * 3600);
+    expect(oauthOptions()).toMatchObject({
+      accessTokenExpiresIn: ACCESS_TOKEN_TTL_SECONDS,
+      refreshTokenExpiresIn: REFRESH_TOKEN_TTL_SECONDS,
+    });
+    // Rotation on use is the provider's default, and a reused refresh token
+    // revokes its whole family: nothing may turn that off.
+    expect(oauthOptions().refreshTokenReuseInterval).toBeUndefined();
+  });
+
+  test("stores opaque tokens hashed the way the MCP endpoint looks them up", async () => {
+    const options = oauthOptions();
+    expect(options.disableJwtPlugin).toBe(true);
+
+    const storeTokens = options.storeTokens as {
+      hash: (token: string, type: string) => Promise<string>;
+    };
+    await expect(storeTokens.hash("abc", "access_token")).resolves.toBe(
+      hashToken("abc"),
+    );
+  });
+
+  test("opens dynamic client registration, rate-limited", () => {
+    expect(oauthOptions()).toMatchObject({
+      allowDynamicClientRegistration: true,
+      allowUnauthenticatedClientRegistration: true,
+      rateLimit: { register: REGISTRATION_RATE_LIMIT },
+    });
+    expect(REGISTRATION_RATE_LIMIT).toEqual({ window: 60, max: 5 });
+  });
+
+  test("protects the MCP endpoint at the public origin", () => {
+    expect(oauthOptions()).toMatchObject({
+      resources: [
+        {
+          identifier: "https://nutria.example.com/api/mcp",
+          name: "Nutria MCP endpoint",
+          allowedScopes: ["nutria", "offline_access"],
+        },
+      ],
+      enforcePerClientResources: false,
+    });
   });
 });

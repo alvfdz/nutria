@@ -42,6 +42,19 @@ describe("LoginForm", () => {
     expect(router.refresh).toHaveBeenCalled();
   });
 
+  test("leaves navigation to the server when signing in for an AI assistant", async () => {
+    signIn.mockResolvedValue({
+      data: { redirect: true, url: "/consent?client_id=abc" },
+      error: null,
+    } as never);
+    render(<LoginForm next="/" />);
+
+    await submit("owner@example.com", "correct horse");
+
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Signing in…" })).toBeDisabled();
+  });
+
   test("shows field errors without contacting the server", async () => {
     render(<LoginForm next="/" />);
 
