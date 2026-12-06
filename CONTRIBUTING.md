@@ -71,6 +71,27 @@ allowance, and the app logs a warning about it on the first sign-in.
 
 To build the production image on its own: `docker build -t nutria .`
 
+### AI assistants (MCP)
+
+AI assistants reach Nutria at `/api/mcp`, an MCP endpoint that authenticates
+with OAuth tokens Nutria issues itself
+([ADR 0001](docs/adr/0001-agents-sign-in-with-oauth.md)). The pieces:
+
+- `src/lib/auth/auth.ts` configures Better Auth's OAuth provider plugin:
+  open client registration, one-hour access tokens and 90-day rotating
+  refresh tokens, under `/api/auth/oauth2/*`.
+- `src/app/.well-known/` serves the discovery metadata, and
+  `src/app/(auth)/consent/` the consent screen.
+- `src/app/api/mcp/route.ts` checks the token and hands the request to
+  `src/lib/ai-assistants/`, where the tools live. Each tool gets the owner's
+  id from the token, never from its input.
+
+The MCP URL and the token audience come from `BETTER_AUTH_URL`, so in
+development the endpoint is `http://localhost:3000/api/mcp`. To try it, add
+that URL to any MCP client that supports remote servers with OAuth (an MCP
+inspector, or a command-line assistant): it registers itself, opens the
+consent screen in your browser and can then call the tools.
+
 ## Commands
 
 | Command                            | What it does                                          |

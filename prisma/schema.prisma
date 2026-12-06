@@ -52,6 +52,13 @@ model User {
   goals       Goals?
   planMeals   PlanMeal[]
 
+  /// AI assistants' OAuth grants (see {@link OauthClient}); all of them go
+  /// with the user.
+  oauthClients       OauthClient[]
+  oauthConsents      OauthConsent[]
+  oauthAccessTokens  OauthAccessToken[]
+  oauthRefreshTokens OauthRefreshToken[]
+
   @@map("users")
 }
 
@@ -75,6 +82,12 @@ model Session {
   /// User the session signs in; removed together with it.
   userId    String   @db.Uuid
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// OAuth tokens issued while this session was signed in. They outlive it
+  /// when granted `offline_access`, so deleting the session only clears the
+  /// link.
+  oauthAccessTokens  OauthAccessToken[]
+  oauthRefreshTokens OauthRefreshToken[]
 
   @@index([userId])
   @@map("sessions")
@@ -283,4 +296,251 @@ model PlanMeal {
   @@index([mealSlotId])
   @@index([mealId])
   @@map("plan_meals")
+}
+
+// AI assistants reach Nutria's MCP endpoint with OAuth 2.1 tokens that
+// Nutria issues itself (docs/adr/0001-agents-sign-in-with-oauth.md), through
+// Better Auth's OAuth provider plugin (`src/lib/auth/auth.ts`). The models
+// below are that plugin's schema: field names follow it so its Prisma
+// adapter can read and write the rows directly. Columns it types as JSON are
+// `String` here: the adapter serializes them itself on PostgreSQL. Lists can't
+// be null in Prisma, so a list the plugin leaves out reads back empty, and
+// Nutria passes every list the plugin would otherwise store as null. Tokens
+// and client secrets are stored hashed, never as issued.
+
+/// An OAuth client: an AI assistant that registered itself through dynamic
+/// client registration. Registering grants nothing; the Owner's consent does.
+model OauthClient {
+  /// Server-generated UUID, same convention as {@link Ingredient}.
+  id                               String    @id @default(uuid()) @db.Uuid
+  /// The public `client_id` the assistant presents.
+  clientId                         String    @unique
+  /// Hashed secret of a confidential client; null for public clients.
+  clientSecret                     String?
+  /// Identifier of a client discovered through a metadata document.
+  clientDiscoveryId                String?
+  /// A disabled client's tokens stop working.
+  disabled                         Boolean?  @default(false)
+  /// Whether authorization skips the consent screen; never set by Nutria.
+  skipConsent                      Boolean?
+  /// Whether the client may use the end-session endpoint.
+  enableEndSession                 Boolean?
+  /// OpenID Connect subject type (`public` or `pairwise`).
+  subjectType                      String?
+  /// Scopes the client may request.
+  scopes                           String[]
+  /// Scopes for the client credentials grant; unused by Nutria.
+  clientCredentialsScopes          String[]  @default([])
+  /// User who created the client while signed in; null for open
+  /// registration, which is how AI assistants register.
+  userId                           String?   @db.Uuid
+  user                             User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Set on insert.
+  createdAt                        DateTime? @db.Timestamptz(3)
+  /// Rewritten on every update.
+  updatedAt                        DateTime? @db.Timestamptz(3)
+  /// Display name the assistant registered with, shown on the consent screen.
+  name                             String?
+  /// Home page the assistant registered with.
+  uri                              String?
+  /// Logo URL the assistant registered with; not shown by Nutria.
+  icon                             String?
+  /// Registration metadata (RFC 7591), kept as sent.
+  contacts                         String[]
+  tos                              String?
+  policy                           String?
+  softwareId                       String?
+  softwareVersion                  String?
+  softwareStatement                String?
+  /// Where authorization may send the browser back to.
+  redirectUris                     String[]
+  postLogoutRedirectUris           String[]
+  backchannelLogoutUri             String?
+  backchannelLogoutSessionRequired Boolean?
+  /// `none` for a public client (PKCE only), otherwise how it authenticates.
+  tokenEndpointAuthMethod          String?
+  /// `web` or `native`.
+  applicationType                  String?
+  jwks                             String?
+  jwksUri                          String?
+  grantTypes                       String[]
+  responseTypes                    String[]
+  /// Whether authorization requires PKCE.
+  requirePKCE                      Boolean?
+  dpopBoundAccessTokens            Boolean?  @default(false)
+  referenceId                      String?
+  /// Any other registration metadata, as JSON text.
+  metadata                         String?
+
+  consents      OauthConsent[]
+  accessTokens  OauthAccessToken[]
+  refreshTokens OauthRefreshToken[]
+  resources     OauthClientResource[]
+
+  @@index([userId])
+  @@map("oauth_clients")
+}
+
+/// A protected resource tokens are issued for: Nutria's MCP endpoint, seeded
+/// at startup from `BETTER_AUTH_URL`.
+model OauthResource {
+  /// Server-generated UUID, same convention as {@link Ingredient}.
+  id                            String    @id @default(uuid()) @db.Uuid
+  /// The resource's URL, as clients send it in the `resource` parameter.
+  identifier                    String    @unique
+  /// Display name.
+  name                          String
+  /// Per-resource overrides of the token lifetimes, in seconds.
+  accessTokenTtl                Int?
+  refreshTokenTtl               Int?
+  signingAlgorithm              String?
+  signingKeyId                  String?
+  allowedScopes                 String[]
+  /// JSON text.
+  customClaims                  String?
+  dpopBoundAccessTokensRequired Boolean?  @default(false)
+  disabled                      Boolean?  @default(false)
+  /// Set on insert.
+  createdAt                     DateTime? @db.Timestamptz(3)
+  /// Rewritten on every update.
+  updatedAt                     DateTime? @db.Timestamptz(3)
+  policyVersion                 Int?      @default(1)
+  /// JSON text.
+  metadata                      String?
+
+  clients OauthClientResource[]
+
+  @@map("oauth_resources")
+}
+
+/// Links a client to a resource it may request. Nutria does not enforce the
+/// links (`enforcePerClientResources: false`), so the table stays empty.
+model OauthClientResource {
+  /// Server-generated UUID, same convention as {@link Ingredient}.
+  id         String        @id @default(uuid()) @db.Uuid
+  clientId   String
+  client     OauthClient   @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  resourceId String
+  resource   OauthResource @relation(fields: [resourceId], references: [identifier], onDelete: Cascade)
+  /// JSON text.
+  metadata   String?
+  createdAt  DateTime?     @db.Timestamptz(3)
+
+  @@unique([clientId, resourceId])
+  @@index([clientId])
+  @@index([resourceId])
+  @@map("oauth_client_resources")
+}
+
+/// A refresh token. Each use rotates it: the row is marked revoked and a new
+/// one, with a fresh lifetime, takes its place.
+model OauthRefreshToken {
+  /// Server-generated UUID, same convention as {@link Ingredient}.
+  id                      String             @id @default(uuid()) @db.Uuid
+  /// Hash of the token.
+  token                   String             @unique
+  clientId                String
+  client                  OauthClient        @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  /// Browser session that approved the grant; cleared when it ends.
+  sessionId               String?            @db.Uuid
+  session                 Session?           @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  /// The Owner the token acts for.
+  userId                  String             @db.Uuid
+  user                    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referenceId             String?
+  authorizationCodeId     String?
+  /// Resources the grant covers.
+  resources               String[]
+  requestedUserInfoClaims String[]
+  /// When the token stops working unless used (and so rotated) first.
+  expiresAt               DateTime           @db.Timestamptz(3)
+  createdAt               DateTime           @db.Timestamptz(3)
+  /// Set when revoked or rotated.
+  revoked                 DateTime?          @db.Timestamptz(3)
+  rotatedAt               DateTime?          @db.Timestamptz(3)
+  rotationReplayResponse  String?
+  rotationReplayExpiresAt DateTime?          @db.Timestamptz(3)
+  authTime                DateTime?          @db.Timestamptz(3)
+  /// JSON text.
+  confirmation            String?
+  scopes                  String[]
+  /// Access tokens issued from this refresh token.
+  accessTokens            OauthAccessToken[]
+
+  @@index([clientId])
+  @@index([sessionId])
+  @@index([userId])
+  @@index([authorizationCodeId])
+  @@map("oauth_refresh_tokens")
+}
+
+/// An access token, opaque to the client. The MCP endpoint looks each
+/// request's token up here (`src/lib/ai-assistants/repository.ts`).
+model OauthAccessToken {
+  /// Server-generated UUID, same convention as {@link Ingredient}.
+  id                      String             @id @default(uuid()) @db.Uuid
+  /// Hash of the token.
+  token                   String             @unique
+  clientId                String
+  client                  OauthClient        @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  /// Browser session the token was issued in, if it is still signed in.
+  sessionId               String?            @db.Uuid
+  session                 Session?           @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  /// The Owner the token acts for.
+  userId                  String?            @db.Uuid
+  user                    User?              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referenceId             String?
+  authorizationCodeId     String?
+  /// Resources (audiences) the token is for.
+  resources               String[]
+  requestedUserInfoClaims String[]
+  /// Refresh token it was issued with.
+  refreshId               String?            @db.Uuid
+  refresh                 OauthRefreshToken? @relation(fields: [refreshId], references: [id], onDelete: Cascade)
+  expiresAt               DateTime           @db.Timestamptz(3)
+  createdAt               DateTime           @db.Timestamptz(3)
+  /// Set when revoked.
+  revoked                 DateTime?          @db.Timestamptz(3)
+  /// JSON text.
+  confirmation            String?
+  scopes                  String[]
+
+  @@index([clientId])
+  @@index([sessionId])
+  @@index([userId])
+  @@index([authorizationCodeId])
+  @@index([refreshId])
+  @@map("oauth_access_tokens")
+}
+
+/// The Owner's consent to a client, so the next authorization skips the
+/// consent screen.
+model OauthConsent {
+  /// Server-generated UUID, same convention as {@link Ingredient}.
+  id                      String      @id @default(uuid()) @db.Uuid
+  clientId                String
+  client                  OauthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId                  String?     @db.Uuid
+  user                    User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  referenceId             String?
+  resources               String[]
+  requestedUserInfoClaims String[]
+  /// Scopes the Owner approved.
+  scopes                  String[]
+  createdAt               DateTime    @db.Timestamptz(3)
+  updatedAt               DateTime    @db.Timestamptz(3)
+
+  @@index([clientId])
+  @@index([userId])
+  @@map("oauth_consents")
+}
+
+/// Single-use marker for a client assertion (`private_key_jwt`), which the
+/// plugin keeps to refuse replays. Unused by Nutria's public clients.
+model OauthClientAssertion {
+  /// The assertion's namespaced `jti`.
+  id        String   @id
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@map("oauth_client_assertions")
 }

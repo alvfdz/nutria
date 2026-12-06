@@ -7,8 +7,29 @@ import {
   NONCE_HEADER,
 } from "@/lib/security/csp";
 
-/** Screens a signed-out visitor may open: signing in and first-run setup. */
-const PUBLIC_PATHS = new Set(["/login", "/setup"]);
+/**
+ * Paths a request without a session cookie may reach: signing in, first-run
+ * setup, and the MCP endpoint, whose callers are AI assistants holding a
+ * Bearer token instead of a cookie. The endpoint checks that token itself, and
+ * its 401 must carry the challenge that tells an assistant where to sign in.
+ */
+const PUBLIC_PATHS = new Set(["/login", "/setup", "/api/mcp"]);
+
+/**
+ * Prefix of the discovery documents AI assistants read before they have any
+ * credential: the OAuth protected-resource and authorization-server metadata.
+ */
+const WELL_KNOWN_PREFIX = "/.well-known/";
+
+/**
+ * Tells whether a path is open without a session cookie.
+ *
+ * @param pathname The request's path.
+ * @returns `true` for {@link PUBLIC_PATHS} and the well-known documents.
+ */
+function isPublic(pathname: string): boolean {
+  return PUBLIC_PATHS.has(pathname) || pathname.startsWith(WELL_KNOWN_PREFIX);
+}
 
 /**
  * Optimistic auth gate in front of every route. It only checks that a session
@@ -39,7 +60,7 @@ export function proxy(request: NextRequest): NextResponse {
 
   let response: NextResponse;
 
-  if (PUBLIC_PATHS.has(pathname) || getSessionCookie(request)) {
+  if (isPublic(pathname) || getSessionCookie(request)) {
     const headers = new Headers(request.headers);
     headers.set(NONCE_HEADER, nonce);
     headers.set("Content-Security-Policy", policy);
