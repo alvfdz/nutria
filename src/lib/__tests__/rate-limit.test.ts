@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { RateLimiter } from "@/lib/rate-limit";
 
@@ -117,5 +117,23 @@ describe("RateLimiter", () => {
 
     expect(limiter.take("a").allowed).toBe(true);
     expect(limiter.take("a").allowed).toBe(false);
+  });
+});
+
+describe("RateLimiter's default clock", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("follows a clock faked after the limiter was built", () => {
+    const limiter = new RateLimiter({ perMinute: 1, maxKeys: 10 });
+    vi.useFakeTimers({ toFake: ["Date"] });
+
+    expect(limiter.take("owner").allowed).toBe(true);
+    expect(limiter.take("owner").allowed).toBe(false);
+
+    vi.advanceTimersByTime(60_000);
+
+    expect(limiter.take("owner").allowed).toBe(true);
   });
 });
