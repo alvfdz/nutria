@@ -225,11 +225,11 @@ export function calorieStateLabel(planned: number, target: number): string {
     : `${gap} kcal over target`;
 }
 
-/** Copies of one meal template planned into a slot, folded into one row. */
+/** Copies of one Meal planned into a slot, folded into one row. */
 export type PlannedMealGroup = {
-  /** Identifier of the meal template. */
+  /** Identifier of the Meal. */
   mealId: string;
-  /** Display name of the meal template. */
+  /** Display name of the Meal. */
   name: string;
   /** How many copies sit in the slot. */
   count: number;
@@ -238,11 +238,11 @@ export type PlannedMealGroup = {
 };
 
 /**
- * Folds a slot's planned meals into one row per template, in first-planned
+ * Folds a slot's planned meals into one row per Meal, in first-planned
  * order, so three servings of one meal read as `×3` rather than three rows.
  *
  * @param meals The slot's planned meals.
- * @returns One group per distinct template; empty for an empty slot.
+ * @returns One group per distinct Meal; empty for an empty slot.
  */
 export function groupPlannedMeals(
   meals: Pick<PlannedMealView, "mealId" | "name" | "totals">[],

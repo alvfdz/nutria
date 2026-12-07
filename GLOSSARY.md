@@ -31,6 +31,7 @@ _Avoid_: Meal Template, recipe
 
 **Planned meal**:
 A Meal placed in a Meal Slot on a given date; it counts as eaten only once ticked.
+It can be planned, moved or removed only for today or later, and only today's can be ticked, unticked or swapped.
 _Avoid_: Meal (when the calendar entry is meant), plan entry, scheduled meal
 
 ### Access

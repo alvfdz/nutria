@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isDateKey } from "@/lib/calendar/week";
 
 /**
- * Validation for the assign dialog's submission: which template, into which
+ * Validation for the assign dialog's submission: which Meal, into which
  * slot, on which day. The date has to be a real calendar key; the two ids are
  * checked as UUIDs so a tampered form cannot address another row's shape.
  */
@@ -34,8 +34,8 @@ export const setMealEatenSchema = z.object({
 });
 
 /**
- * Validation for a swap on the Today page: the plan row and the template to
- * plan instead.
+ * Validation for a swap on the Today page: the plan row and the Meal to plan
+ * instead.
  */
 export const swapMealSchema = z.object({
   planMealId: z.uuid({ error: "Choose a planned meal" }),
