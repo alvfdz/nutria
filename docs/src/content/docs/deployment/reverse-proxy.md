@@ -9,7 +9,7 @@ Nutria serves plain HTTP. To reach it over HTTPS or from outside your network, p
 
 ## Sign-in rate limit
 
-Sign-in allows 3 attempts per 10 seconds, per client address. Served directly, Nutria reads the client address from the connection. Behind a proxy every connection comes from the proxy, so all clients would share one sign-in allowance. Tell Nutria which proxies to trust so it limits each client on its own.
+Sign-in allows 3 attempts per 10 seconds, per client address, and AI assistants can register 5 times a minute, per client address. Served directly, Nutria reads the client address from the connection. Behind a proxy every connection comes from the proxy, so all clients would share one allowance. Tell Nutria which proxies to trust so it limits each client on its own.
 
 ## Setup
 
@@ -29,7 +29,7 @@ Sign-in allows 3 attempts per 10 seconds, per client address. Served directly, N
 
 3. **Send `Strict-Transport-Security`** from the proxy. Nutria doesn't, since it may be served over plain HTTP on a local network.
 
-4. **Set `BETTER_AUTH_URL`** to the public HTTPS address, e.g. `https://nutria.example.com`, and restart:
+4. **Set `BETTER_AUTH_URL`** to the public HTTPS address, e.g. `https://nutria.example.com`, and restart. AI assistants connect to the MCP endpoint at this address, so forward every path to Nutria, `/.well-known/` included:
 
    ```bash
    docker compose up -d --wait

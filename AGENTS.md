@@ -8,7 +8,7 @@
 
 ## Project rules
 
-- **Scope every query to its owner.** Repository functions take the `userId` and filter by it, on reads and writes alike. An unscoped query is a data leak.
+- **Scope every query to its owner.** Repository functions take the `userId` and filter by it, on reads and writes alike. An unscoped query is a data leak. The only exceptions are lookups that establish who the owner is (such as resolving an access token) and reads of data that belongs to no owner (such as a registered OAuth client).
 - **Authenticate server actions first.** Call `requireUser()` at the top, outside any `try/catch`, which would swallow its redirect.
 - **Keep the domain shape.** `src/lib/<domain>/` splits into `repository.ts`, `schema.ts`, `errors.ts`, `form-state.ts` and `types.ts`. Server actions live in `src/app/(app)/<route>/actions.ts`.
 - **Migrations are append-only.** Edit `prisma/schema.prisma`, then `npm run db:migrate -- --name <change>`. Never edit a committed migration, or `src/generated/`.

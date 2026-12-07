@@ -23,6 +23,12 @@ type LoginField = "email" | "password";
  * in through the Better Auth client (so the attempt is rate limited) and sends
  * the browser on to `next`.
  *
+ * When the screen was opened to sign in for an AI assistant, its URL holds
+ * the assistant's signed authorization request. The client sends it along,
+ * the server answers with a redirect to the consent screen (or straight back
+ * to the assistant, once it is approved), and the client opens that instead
+ * of `next`; the form stays pending until the browser leaves.
+ *
  * @param props.next Already-validated path to open after signing in.
  */
 export function LoginForm({ next }: { next: string }) {
@@ -53,13 +59,17 @@ export function LoginForm({ next }: { next: string }) {
     setPending(true);
 
     try {
-      const { error } = await authClient.signIn.email(result.data);
+      const { data, error } = await authClient.signIn.email(result.data);
 
       if (error) {
         setFormError(authErrorMessage(error, "login"));
         setPending(false);
         return;
       }
+
+      // Signing in for an AI assistant: the client is already opening the
+      // URL the server answered with.
+      if (data?.redirect) return;
     } catch {
       // The request never got an answer (offline, server down); the client
       // throws instead of returning `{ error }`.

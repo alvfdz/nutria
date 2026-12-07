@@ -84,13 +84,13 @@ Sentence case everywhere ("Save goals", not "Save Goals"), with no uppercase lab
 
 Pick the view shape that fits, and stack columns on narrow screens:
 
-| Shape   | Layout                                                                                         | Used by               |
-| ------- | ---------------------------------------------------------------------------------------------- | --------------------- |
-| Editor  | ≈2/3 editor, ≈1/3 summary sticky under the navbar.                                             | Goals                 |
-| Library | One full-width card: filter and add actions above a sortable table. Adding happens in dialogs. | Ingredients, Meals    |
-| Canvas  | Full-width board at the wide tier; details open in an anchored panel.                          | Calendar              |
-| Day     | ≈2/3 meal list, ≈1/3 budget sticky under the navbar. On phones the budget comes first.         | Today                 |
-| Form    | One column, `max-w-sm`. Left-aligned in the app; centered under the logo signed out.           | Account, login, setup |
+| Shape   | Layout                                                                                         | Used by                        |
+| ------- | ---------------------------------------------------------------------------------------------- | ------------------------------ |
+| Editor  | ≈2/3 editor, ≈1/3 summary sticky under the navbar.                                             | Goals                          |
+| Library | One full-width card: filter and add actions above a sortable table. Adding happens in dialogs. | Ingredients, Meals             |
+| Canvas  | Full-width board at the wide tier; details open in an anchored panel.                          | Calendar                       |
+| Day     | ≈2/3 meal list, ≈1/3 budget sticky under the navbar. On phones the budget comes first.         | Today                          |
+| Form    | One column, `max-w-sm`. Left-aligned in the app; centered under the logo signed out.           | Account, login, setup, consent |
 
 A value is visualized where it is edited, so feedback stays in view when the summary stacks below. A full-page editor keeps a sticky bottom action bar in view at all times, on the `background` surface with a top border so it covers the content scrolling under it: status text left (saved, unsaved or what blocks the save), Reset (outline) + primary action right.
 
@@ -167,7 +167,7 @@ Text ≥ 4.5:1 in both themes (`muted-foreground` is the darkest allowed for sma
 
 ## Adoption
 
-Today, Goals, Ingredients, Meals, Calendar, Account, login, setup and the site header follow this system; the rest of the app is being brought over view by view.
+Today, Goals, Ingredients, Meals, Calendar, Account, login, setup, consent and the site header follow this system; the rest of the app is being brought over view by view.
 
 - **Theme scope.** The palette lives in `.nutria-theme`, so a view opts in by putting that class on its `<main>`. Portaled content (dialogs, popovers, menus) renders outside that subtree and needs the class on its own content element. Once every view has adopted it, move the values into `:root` and `.dark` and remove the class.
 - **Default theme.** With no stored choice, `themeScript` follows the OS preference instead of defaulting to dark.

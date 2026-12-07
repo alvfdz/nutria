@@ -34,6 +34,7 @@ A user can plan an entire day of eating—matching their target calories and mac
 - **Single-Tenant:** One owner account per instance. Sign-up closes once the owner exists; data is still scoped per user so multi-user remains possible later.
 - **Open Source & Self-Hostable:** Anyone can run their own instance with a single compose file.
 - **Desktop App as a Complement:** For people who can't self-host, the same app ships as a desktop program (a Linux Flatpak, a Windows installer and a macOS disk image). It is a second way to run Nutria, with less support. Self-hosting stays the primary one, and the app never depends on the desktop shell.
+- **Bring Your Own AI Assistant:** Nutria runs no AI. An MCP endpoint lets an AI assistant the owner approves act on their data, under the same rules as the UI.
 - **Text Search Over External Data:** Common foods come from Open Food Facts via text search, so users rarely type macros by hand.
 
 ---
@@ -49,12 +50,13 @@ A user can plan an entire day of eating—matching their target calories and mac
 ### 2. The Application Server (Backend)
 
 - **Stack:** Next.js (TypeScript) — a single framework serves both the frontend and the backend. Server Actions handle mutations; Route Handlers are used only where an HTTP endpoint is needed.
-- **Authentication:** Better Auth (email + password), with the single-owner rule enforced in the setup flow, the sign-up endpoint, and a database trigger.
+- **Authentication:** Better Auth (email + password), with the single-owner rule enforced in the setup flow, the sign-up endpoint, and a database trigger. Its OAuth provider plugin makes Nutria the OAuth 2.1 authorization server AI assistants sign in through (authorization code + PKCE, open dynamic client registration, opaque tokens stored hashed); see ADR 0001.
 - **Core Domains:**
   - _Goals:_ Daily calorie target, macro split, and meal slot shares.
   - _Ingredients:_ Custom ingredients and items saved from external search.
   - _Meals:_ CRUD for meals built from ingredients.
   - _Calendar:_ Maps meals to dates and slots, and records which of today's meals have been eaten.
+  - _AI Assistants:_ A stateless Streamable HTTP MCP endpoint (official MCP TypeScript SDK) in a Route Handler, a thin adapter over the domain module. Each request's access token resolves to the owner, whose id every tool receives explicitly; requests are rate-limited per owner. A consent screen lets the owner allow or deny each assistant.
   - _External Search Proxy:_ A Route Handler proxies Open Food Facts: it requires a session, rate-limits per user, sends the identifying User-Agent, normalizes the payload, and caches results in a size-capped in-memory cache for a few minutes.
 
 ### 3. Data Persistence Layer
