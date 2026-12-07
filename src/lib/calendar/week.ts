@@ -212,6 +212,18 @@ export function formatDayLabel(dateKey: string): string {
 }
 
 /**
+ * Spells a day as a plain date, for when something happened.
+ *
+ * @param dateKey Any valid `YYYY-MM-DD` key.
+ * @returns A label such as `7 Dec 2026`.
+ */
+export function formatShortDate(dateKey: string): string {
+  const [year, month, day] = partsOf(dateKey);
+
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
+/**
  * Spells a day out in full, for the title of the Today page.
  *
  * @param dateKey Any valid `YYYY-MM-DD` key.

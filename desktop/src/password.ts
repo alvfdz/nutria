@@ -24,7 +24,8 @@ export interface OwnerPasswordReset {
  * data folder is the proof of ownership, as shell access is on a server.
  *
  * It goes through the same `resetPassword` as the self-hosted
- * `reset-password` command, so every session of the account ends too.
+ * `reset-password` command, so every session of the account ends and every
+ * Connected app is revoked too.
  *
  * @param url `DATABASE_URL` of the embedded database.
  * @returns The account's email and its new password.

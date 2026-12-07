@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { InvalidAccessTokenError } from "@/lib/ai-assistants/errors";
 import {
+  ConnectedAppNotFoundError,
+  InvalidAccessTokenError,
+} from "@/lib/ai-assistants/errors";
+import {
+  deleteUnconsentedClients,
   findAccessGrant,
   getConsentClient,
+  listConnectedApps,
+  revokeAllConnectedApps,
+  revokeConnectedApp,
+  UNCONSENTED_CLIENT_TTL_MS,
 } from "@/lib/ai-assistants/repository";
 import { hashToken } from "@/lib/ai-assistants/tokens";
 import { getPrisma } from "@/lib/db/prisma";
@@ -11,9 +19,18 @@ import { testUser } from "@test/factories";
 
 vi.mock("@/lib/db/prisma", () => ({ getPrisma: vi.fn() }));
 
+/** The clients the revoke transactions hand to their callback. */
+const tx = {
+  oauthConsent: { deleteMany: vi.fn() },
+  oauthAccessToken: { updateMany: vi.fn() },
+  oauthRefreshToken: { updateMany: vi.fn() },
+};
+
 const prisma = {
   oauthAccessToken: { findUnique: vi.fn() },
-  oauthClient: { findUnique: vi.fn() },
+  oauthClient: { findUnique: vi.fn(), deleteMany: vi.fn() },
+  oauthConsent: { findMany: vi.fn() },
+  $transaction: vi.fn(),
 };
 
 const NOW = new Date("2026-12-06T12:00:00.000Z");
@@ -54,6 +71,12 @@ async function refusal() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getPrisma).mockReturnValue(prisma as never);
+  prisma.$transaction.mockImplementation(
+    async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+  );
+  tx.oauthConsent.deleteMany.mockResolvedValue({ count: 1 });
+  tx.oauthAccessToken.updateMany.mockResolvedValue({ count: 0 });
+  tx.oauthRefreshToken.updateMany.mockResolvedValue({ count: 0 });
   vi.stubEnv("BETTER_AUTH_URL", "https://nutria.example.com");
 });
 
@@ -184,5 +207,154 @@ describe("getConsentClient", () => {
     prisma.oauthClient.findUnique.mockResolvedValue(null);
 
     await expect(getConsentClient("nope")).resolves.toBeNull();
+  });
+});
+
+describe("listConnectedApps", () => {
+  test("lists the Owner's consented clients with when they were connected and last used", async () => {
+    prisma.oauthConsent.findMany.mockResolvedValue([
+      {
+        clientId: "client-1",
+        createdAt: EARLIER,
+        client: { name: "Claude", accessTokens: [{ createdAt: NOW }] },
+      },
+      {
+        clientId: "client-2",
+        createdAt: EARLIER,
+        client: { name: null, accessTokens: [] },
+      },
+    ]);
+
+    await expect(listConnectedApps(testUser.id)).resolves.toEqual([
+      {
+        clientId: "client-1",
+        name: "Claude",
+        connectedAt: EARLIER,
+        lastUsedAt: NOW,
+      },
+      {
+        clientId: "client-2",
+        name: null,
+        connectedAt: EARLIER,
+        lastUsedAt: null,
+      },
+    ]);
+  });
+
+  test("reads only the Owner's consents and tokens, newest connection first", async () => {
+    prisma.oauthConsent.findMany.mockResolvedValue([]);
+
+    await expect(listConnectedApps(testUser.id)).resolves.toEqual([]);
+    expect(prisma.oauthConsent.findMany).toHaveBeenCalledWith({
+      where: { userId: testUser.id },
+      orderBy: { createdAt: "desc" },
+      select: {
+        clientId: true,
+        createdAt: true,
+        client: {
+          select: {
+            name: true,
+            accessTokens: {
+              where: { userId: testUser.id },
+              orderBy: { createdAt: "desc" },
+              take: 1,
+              select: { createdAt: true },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  test("lists a client once even if the Owner consented to it twice", async () => {
+    prisma.oauthConsent.findMany.mockResolvedValue([
+      {
+        clientId: "client-1",
+        createdAt: NOW,
+        client: { name: "Claude", accessTokens: [] },
+      },
+      {
+        clientId: "client-1",
+        createdAt: EARLIER,
+        client: { name: "Claude", accessTokens: [] },
+      },
+    ]);
+
+    const apps = await listConnectedApps(testUser.id);
+
+    expect(apps).toHaveLength(1);
+    expect(apps[0].connectedAt).toBe(NOW);
+  });
+});
+
+describe("revokeConnectedApp", () => {
+  test("drops the Owner's consent and revokes their tokens for that client, in one transaction", async () => {
+    await revokeConnectedApp(testUser.id, "client-1", NOW);
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(tx.oauthConsent.deleteMany).toHaveBeenCalledWith({
+      where: { userId: testUser.id, clientId: "client-1" },
+    });
+    for (const model of [tx.oauthAccessToken, tx.oauthRefreshToken]) {
+      expect(model.updateMany).toHaveBeenCalledWith({
+        where: { userId: testUser.id, clientId: "client-1", revoked: null },
+        data: { revoked: NOW },
+      });
+    }
+  });
+
+  test("refuses a client the Owner never consented to, touching no token", async () => {
+    tx.oauthConsent.deleteMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      revokeConnectedApp(testUser.id, "someone-elses", NOW),
+    ).rejects.toBeInstanceOf(ConnectedAppNotFoundError);
+    expect(tx.oauthAccessToken.updateMany).not.toHaveBeenCalled();
+    expect(tx.oauthRefreshToken.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("revokeAllConnectedApps", () => {
+  test("drops every consent of the Owner and revokes all their tokens", async () => {
+    tx.oauthConsent.deleteMany.mockResolvedValue({ count: 2 });
+
+    await expect(revokeAllConnectedApps(testUser.id, NOW)).resolves.toBe(2);
+    expect(tx.oauthConsent.deleteMany).toHaveBeenCalledWith({
+      where: { userId: testUser.id },
+    });
+    for (const model of [tx.oauthAccessToken, tx.oauthRefreshToken]) {
+      expect(model.updateMany).toHaveBeenCalledWith({
+        where: { userId: testUser.id, revoked: null },
+        data: { revoked: NOW },
+      });
+    }
+  });
+
+  test("revokes stray tokens even with no consent left", async () => {
+    tx.oauthConsent.deleteMany.mockResolvedValue({ count: 0 });
+
+    await expect(revokeAllConnectedApps(testUser.id, NOW)).resolves.toBe(0);
+    expect(tx.oauthAccessToken.updateMany).toHaveBeenCalled();
+    expect(tx.oauthRefreshToken.updateMany).toHaveBeenCalled();
+  });
+});
+
+describe("deleteUnconsentedClients", () => {
+  test("deletes old registrations that never got consent or a token", async () => {
+    prisma.oauthClient.deleteMany.mockResolvedValue({ count: 3 });
+
+    await expect(deleteUnconsentedClients(NOW)).resolves.toBe(3);
+    expect(prisma.oauthClient.deleteMany).toHaveBeenCalledWith({
+      where: {
+        createdAt: { lt: new Date(NOW.getTime() - UNCONSENTED_CLIENT_TTL_MS) },
+        consents: { none: {} },
+        accessTokens: { none: {} },
+        refreshTokens: { none: {} },
+      },
+    });
+  });
+
+  test("gives an unconsented registration a day to be approved", () => {
+    expect(UNCONSENTED_CLIENT_TTL_MS).toBe(24 * 60 * 60 * 1000);
   });
 });

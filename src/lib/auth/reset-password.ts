@@ -23,6 +23,8 @@ export type ResetPasswordResult = {
   email: string;
   /** How many signed-in sessions were ended. */
   revokedSessions: number;
+  /** How many Connected apps (approved AI assistants) were revoked. */
+  revokedConnectedApps: number;
 };
 
 /**
@@ -33,14 +35,17 @@ export type ResetPasswordResult = {
  * limiter) for that reason.
  *
  * The password is hashed with Better Auth's own scrypt helper so sign-in
- * accepts it, and every session of the account is deleted so a stolen cookie
- * does not outlive the reset. Both writes happen in one transaction.
+ * accepts it, every session of the account is deleted so a stolen cookie
+ * does not outlive the reset, and every Connected app is revoked (its
+ * consent dropped, its tokens revoked), as a password change from the account
+ * page does. All the writes happen in one transaction.
  *
  * @param db Connection to the Nutria database.
  * @param password The new password, within the length limits of sign-up.
  * @param email Account to reset; may be omitted while exactly one account
  * exists.
- * @returns The email that was reset and the number of sessions ended.
+ * @returns The email that was reset, and the number of sessions ended and
+ * Connected apps revoked.
  * @throws {Error} When the password is too short or long, no account matches,
  * several accounts exist and no email was given, or the account has no
  * password credential.
@@ -82,9 +87,25 @@ export async function resetPassword(
       user.id,
     ]);
 
+    const apps = await db.query(
+      `DELETE FROM oauth_consents WHERE "userId" = $1`,
+      [user.id],
+    );
+    for (const table of ["oauth_access_tokens", "oauth_refresh_tokens"]) {
+      await db.query(
+        `UPDATE ${table} SET revoked = now()
+         WHERE "userId" = $1 AND revoked IS NULL`,
+        [user.id],
+      );
+    }
+
     await db.query("COMMIT");
 
-    return { email: user.email, revokedSessions: revoked.rowCount ?? 0 };
+    return {
+      email: user.email,
+      revokedSessions: revoked.rowCount ?? 0,
+      revokedConnectedApps: apps.rowCount ?? 0,
+    };
   } catch (error) {
     // A dropped connection fails the rollback too; keep the original cause.
     await db.query("ROLLBACK").catch(() => undefined);

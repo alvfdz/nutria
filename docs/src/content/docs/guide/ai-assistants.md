@@ -45,7 +45,21 @@ It is on by default, with no setting to change. It is built from `BETTER_AUTH_UR
 
 The name on the consent screen is whatever the assistant registered with, and Nutria can't check it. Allow only an assistant you're connecting at that moment, and check that the address it sends you back to is the one you expect.
 
-Once allowed, the assistant stays connected without asking you to sign in again. It loses access by itself after 90 days without use. Signing out of Nutria in your browser doesn't disconnect it.
+Once allowed, the assistant stays connected without asking you to sign in again. It loses access by itself after 90 days without use. Signing out of Nutria in your browser doesn't disconnect it: revoke it from [Connected apps](#connected-apps) instead.
+
+## Connected apps
+
+Every assistant you allowed is listed under **Connected apps** on the [Account](/nutria/guide/account/) page, with when you connected it and when it was last used. "Last used" is accurate to within an hour.
+
+![Connected apps on the Account page](../../../assets/screenshots/account.png)
+
+- **Revoke** an assistant to cut it off at once. Nutria asks you to confirm first. Its next request is refused, and to use it again you connect it from the assistant and go through the consent screen once more.
+- **Changing your password** revokes every connected app in one step, as does a [password reset](/nutria/deployment/password-reset/). Use it if you think someone else may have connected one.
+- With no assistant connected, the card says so and links back to this guide.
+
+![Confirming a revocation](../../../assets/screenshots/connected-app-revoke.png)
+
+Only assistants you allowed appear. An assistant that registered with Nutria but was never allowed, for example because you chose **Deny** or closed the consent screen, isn't listed and can do nothing. Nutria deletes such registrations a day later.
 
 ## Where it works
 
@@ -62,4 +76,4 @@ The desktop app serves the same endpoint on its local address, `http://127.0.0.1
 - **"This request has expired"** on the consent screen: the request is valid for ten minutes. Start connecting again from the assistant.
 - **The assistant can't reach Nutria**: check that it can open the MCP URL. A cloud assistant needs HTTPS and a public address.
 - **The assistant reports too many requests**: each account can make 120 requests a minute to the MCP URL. Wait a minute and try again.
-- **The assistant says it isn't authorized**: connect it again from the assistant to go through the consent screen once more.
+- **The assistant says it isn't authorized**: it was revoked, your password changed, or it went unused for 90 days. Connect it again from the assistant to go through the consent screen once more.

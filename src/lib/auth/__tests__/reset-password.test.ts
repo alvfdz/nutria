@@ -15,13 +15,18 @@ function stubDb(
   {
     updated = 1,
     revoked = 2,
-  }: { updated?: number; revoked?: number | null } = {},
+    apps = 1,
+  }: { updated?: number; revoked?: number | null; apps?: number | null } = {},
 ) {
   query.mockImplementation(async (sql) => {
     if (sql.startsWith("SELECT")) {
       return { rows: rows as Record<string, unknown>[], rowCount: rows.length };
     }
+    if (sql.startsWith("UPDATE oauth_")) return { rows: [], rowCount: 3 };
     if (sql.startsWith("UPDATE")) return { rows: [], rowCount: updated };
+    if (sql.startsWith("DELETE FROM oauth_consents")) {
+      return { rows: [], rowCount: apps };
+    }
     if (sql.startsWith("DELETE")) return { rows: [], rowCount: revoked };
     return { rows: [], rowCount: null };
   });
@@ -42,8 +47,21 @@ describe("resetPassword", () => {
 
     const result = await resetPassword(db, password);
 
-    expect(result).toEqual({ email: owner.email, revokedSessions: 2 });
-    expect(verbs()).toEqual(["SELECT", "BEGIN", "UPDATE", "DELETE", "COMMIT"]);
+    expect(result).toEqual({
+      email: owner.email,
+      revokedSessions: 2,
+      revokedConnectedApps: 1,
+    });
+    expect(verbs()).toEqual([
+      "SELECT",
+      "BEGIN",
+      "UPDATE",
+      "DELETE",
+      "DELETE",
+      "UPDATE",
+      "UPDATE",
+      "COMMIT",
+    ]);
 
     const update = query.mock.calls.find(([sql]) => sql.startsWith("UPDATE"))!;
     const [hash, userId] = update[1] as [string, string];
@@ -52,12 +70,37 @@ describe("resetPassword", () => {
     await expect(verifyPassword({ hash, password })).resolves.toBe(true);
   });
 
-  test("counts no revoked sessions when the driver reports no row count", async () => {
-    stubDb([owner], { revoked: null });
+  test("revokes every Connected app of the account, in the same transaction", async () => {
+    stubDb([owner]);
+
+    await resetPassword(db, password);
+
+    const statements = query.mock.calls.map(([sql, params]) => [
+      sql.replace(/\s+/g, " ").trim(),
+      params,
+    ]);
+    expect(statements).toContainEqual([
+      'DELETE FROM oauth_consents WHERE "userId" = $1',
+      [owner.id],
+    ]);
+    for (const table of ["oauth_access_tokens", "oauth_refresh_tokens"]) {
+      expect(statements).toContainEqual([
+        `UPDATE ${table} SET revoked = now() WHERE "userId" = $1 AND revoked IS NULL`,
+        [owner.id],
+      ]);
+    }
+  });
+
+  test("counts nothing revoked when the driver reports no row count", async () => {
+    stubDb([owner], { revoked: null, apps: null });
 
     const result = await resetPassword(db, password);
 
-    expect(result).toEqual({ email: owner.email, revokedSessions: 0 });
+    expect(result).toEqual({
+      email: owner.email,
+      revokedSessions: 0,
+      revokedConnectedApps: 0,
+    });
   });
 
   test("looks the account up by trimmed, lower-cased email", async () => {

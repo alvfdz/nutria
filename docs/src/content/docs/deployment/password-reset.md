@@ -15,7 +15,7 @@ Anyone with shell access to the server can reset the password. From the folder t
 docker compose exec app reset-password
 ```
 
-It asks for the new password without echoing it, then signs the account out everywhere.
+It asks for the new password without echoing it, then signs the account out everywhere and revokes every [Connected app](/nutria/guide/ai-assistants/#connected-apps).
 
 For scripts, pass the password in `NUTRIA_NEW_PASSWORD`:
 
@@ -30,7 +30,7 @@ docker compose exec -e NUTRIA_NEW_PASSWORD="$PASSWORD" app reset-password
 3. Nutria shows a new password once. Choose **Copy**, then **Go to sign in**, and sign in with it.
 4. Pick a password of your own on the [Account](/nutria/guide/account/) page.
 
-Resetting signs you out everywhere and leaves your data as it is. Only the person who can open the app with your computer account can reset it, the same way only they can open your data folder.
+Resetting signs you out everywhere, revokes every [Connected app](/nutria/guide/ai-assistants/#connected-apps) and leaves your data as it is. Only the person who can open the app with your computer account can reset it, the same way only they can open your data folder.
 
 :::tip
 If you still know your password, change it from the [Account](/nutria/guide/account/) page instead.

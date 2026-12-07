@@ -1,15 +1,35 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import AccountPage from "@/app/(app)/account/page";
+import { listConnectedApps } from "@/lib/ai-assistants/repository";
 import { requireUser } from "@/lib/auth/session";
+import { testUser } from "@test/factories";
 
 vi.mock("@/lib/auth/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/auth/client", () => ({ authClient: {} }));
+vi.mock("@/lib/ai-assistants/repository", () => ({
+  listConnectedApps: vi.fn(),
+}));
+vi.mock("@/app/(app)/account/actions", () => ({
+  revokeConnectedAppAction: vi.fn(),
+}));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(listConnectedApps).mockResolvedValue([]);
 });
+
+/**
+ * The card under a level-2 heading.
+ *
+ * @param name The heading's text.
+ */
+function card(name: string) {
+  return screen
+    .getByRole("heading", { level: 2, name })
+    .closest<HTMLElement>("[data-slot=card]")!;
+}
 
 describe("AccountPage", () => {
   test("names the account and offers the password form", async () => {
@@ -81,5 +101,65 @@ describe("AccountPage", () => {
     vi.mocked(requireUser).mockRejectedValue(new Error("NEXT_REDIRECT"));
 
     await expect(AccountPage()).rejects.toThrow("NEXT_REDIRECT");
+    expect(listConnectedApps).not.toHaveBeenCalled();
+  });
+
+  test("says a password change also revokes the connected apps", async () => {
+    vi.mocked(requireUser).mockResolvedValue(testUser);
+
+    render(await AccountPage());
+
+    expect(card("Change password")).toHaveTextContent(
+      "This signs out your other devices and revokes your connected apps.",
+    );
+  });
+
+  test("with no Connected apps, says so and points to the guide", async () => {
+    vi.mocked(requireUser).mockResolvedValue(testUser);
+
+    render(await AccountPage());
+
+    const apps = card("Connected apps");
+    expect(listConnectedApps).toHaveBeenCalledWith(testUser.id);
+    expect(within(apps).getByText("No connected apps")).toBeInTheDocument();
+    expect(
+      within(apps).getByRole("link", { name: "Connect an AI assistant" }),
+    ).toHaveAttribute(
+      "href",
+      "https://alvfdz.github.io/nutria/guide/ai-assistants/",
+    );
+  });
+
+  test("lists the Owner's Connected apps with their dates and a Revoke button", async () => {
+    vi.mocked(requireUser).mockResolvedValue(testUser);
+    vi.mocked(listConnectedApps).mockResolvedValue([
+      {
+        clientId: "client-1",
+        name: "Claude",
+        connectedAt: new Date(2026, 11, 1, 10),
+        lastUsedAt: new Date(2026, 11, 7, 8),
+      },
+      {
+        clientId: "client-2",
+        name: null,
+        connectedAt: new Date(2026, 11, 3, 10),
+        lastUsedAt: null,
+      },
+    ]);
+
+    render(await AccountPage());
+
+    const rows = within(card("Connected apps")).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent(
+      "ClaudeConnected 1 Dec 2026 · Last used 7 Dec 2026",
+    );
+    expect(rows[1]).toHaveTextContent(
+      "Unnamed AI assistantConnected 3 Dec 2026 · Not used yet",
+    );
+    expect(
+      within(rows[0]).getByRole("button", { name: "Revoke Claude" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No connected apps")).not.toBeInTheDocument();
   });
 });

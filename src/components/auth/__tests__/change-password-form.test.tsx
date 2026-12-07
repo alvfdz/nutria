@@ -42,7 +42,8 @@ describe("ChangePasswordForm", () => {
     });
     expect(toast.add).toHaveBeenCalledWith({
       type: "success",
-      title: "Password changed. Other devices were signed out.",
+      title:
+        "Password changed. Other devices were signed out and connected apps revoked.",
     });
     expect(screen.getByLabelText("Current password")).toHaveValue("");
     expect(screen.getByLabelText(/^New password/)).toHaveValue("");
