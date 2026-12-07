@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { isDateKey } from "@/lib/calendar/week";
+
 /** A target in kcal or grams, as `get_budget` reports it: a whole number. */
 const target = z.number().int().nonnegative();
 
@@ -45,3 +47,216 @@ export type AssistantMealSlot = z.infer<typeof assistantMealSlotSchema>;
 
 /** The Owner's Budget as `get_budget` reports it. */
 export type AssistantBudget = z.infer<typeof assistantBudgetSchema>;
+
+/**
+ * The longest range `get_plan` reads in one call, in days: a month, so an
+ * AI assistant can review a week or plan a month, and a runaway range is
+ * refused rather than read.
+ */
+export const MAX_PLAN_RANGE_DAYS = 31;
+
+/** The longest search `list_meals` and `list_ingredients` accept. */
+const MAX_QUERY_LENGTH = 80;
+
+/** A calendar day as the tools take and return it. */
+const dateKey = z.string().refine(isDateKey, {
+  error: "Use a real calendar date written YYYY-MM-DD",
+});
+
+/**
+ * An amount in a day's or Meal Slot's budget figures: whole kcal or grams,
+ * as the Today page shows them. Negative for what is left once over.
+ */
+const wholeAmount = z.number().int();
+
+/** A macro amount of a Meal or Ingredient, to one decimal place. */
+const macroAmount = z.number().nonnegative();
+
+/**
+ * The four budget figures, in whole kcal and grams.
+ *
+ * @param what What the figures measure, for each field's description.
+ * @returns The schema for one set of figures.
+ */
+function budgetFigures(what: string) {
+  return z
+    .object({
+      calories: wholeAmount.describe(`${what}, in kcal`),
+      proteinGrams: wholeAmount.describe(`${what}, protein in g`),
+      carbsGrams: wholeAmount.describe(`${what}, carbohydrates in g`),
+      fatGrams: wholeAmount.describe(`${what}, fat in g`),
+    })
+    .describe(what);
+}
+
+/** A Meal's or Meal item's macros, to one decimal place. */
+const mealMacros = {
+  calories: macroAmount.describe("Energy, in kcal"),
+  proteinGrams: macroAmount.describe("Protein, in g"),
+  carbsGrams: macroAmount.describe("Carbohydrates, in g"),
+  fatGrams: macroAmount.describe("Fat, in g"),
+};
+
+/** One Planned meal in `get_day`'s and `get_plan`'s output. */
+export const assistantPlannedMealSchema = z.object({
+  plannedMealId: z.string().describe("Id of the Planned meal"),
+  mealId: z.string().describe("Id of the Meal in the Library"),
+  name: z.string().describe("The Meal's name"),
+  eaten: z.boolean().describe("Whether the Owner ticked it as eaten"),
+  ...mealMacros,
+});
+
+/** One Meal Slot of a day in `get_day`'s and `get_plan`'s output. */
+export const assistantDaySlotSchema = z.object({
+  mealSlotId: z.string().describe("Id of the Meal Slot"),
+  name: z.string().describe("Display name, e.g. Lunch"),
+  target: budgetFigures("The Meal Slot's share of the Budget"),
+  eaten: budgetFigures("What the slot's eaten Planned meals delivered"),
+  stillPlanned: budgetFigures("What the slot's uneaten Planned meals hold"),
+  remainingAfterEaten: budgetFigures(
+    "The slot's target minus its eaten Planned meals; negative once over",
+  ),
+  remainingAfterPlan: budgetFigures(
+    "The slot's target minus all its Planned meals, eaten or not: the room left for more; negative once over",
+  ),
+  plannedMeals: z
+    .array(assistantPlannedMealSchema)
+    .describe("The slot's Planned meals, in the order they were added"),
+});
+
+/** One day of the plan in `get_day`'s and `get_plan`'s output. */
+export const assistantDaySchema = z.object({
+  date: dateKey.describe("The day, YYYY-MM-DD"),
+  isToday: z.boolean().describe("Whether the day is today on the server"),
+  target: budgetFigures("The day's Budget"),
+  eaten: budgetFigures("What the day's eaten Planned meals delivered"),
+  stillPlanned: budgetFigures("What the day's uneaten Planned meals hold"),
+  remainingAfterEaten: budgetFigures(
+    "The day's Budget minus its eaten Planned meals, as the Today page's kcal left; negative once over",
+  ),
+  remainingAfterPlan: budgetFigures(
+    "The day's Budget minus all its Planned meals, eaten or not: the room left for more; negative once over",
+  ),
+  mealSlots: z
+    .array(assistantDaySlotSchema)
+    .describe("The day's Meal Slots, in dining order"),
+});
+
+/** The server's date, which every tool counts as today. */
+const today = dateKey.describe(
+  "Today on Nutria's server, YYYY-MM-DD; the Owner's today",
+);
+
+/** `get_day`'s input. */
+export const getDayInputShape = {
+  date: dateKey
+    .optional()
+    .describe("The day to read, YYYY-MM-DD; today when left out"),
+};
+
+/**
+ * `get_day`'s structured output. `day` is `null` until the Owner sets a
+ * Budget: without Meal Slots nothing can be planned.
+ */
+export const getDayOutputShape = {
+  today,
+  day: assistantDaySchema
+    .nullable()
+    .describe("The day, or null when the Owner has no Budget yet"),
+};
+
+/** `get_plan`'s input. */
+export const getPlanInputShape = {
+  from: dateKey.describe("First day to read, YYYY-MM-DD, inclusive"),
+  to: dateKey.describe(
+    `Last day to read, YYYY-MM-DD, inclusive; at most ${MAX_PLAN_RANGE_DAYS} days from the first`,
+  ),
+};
+
+/**
+ * `get_plan`'s structured output. `days` is `null` until the Owner sets a
+ * Budget.
+ */
+export const getPlanOutputShape = {
+  today,
+  days: z
+    .array(assistantDaySchema)
+    .nullable()
+    .describe(
+      "Every day of the range in order, or null when the Owner has no Budget yet",
+    ),
+};
+
+/** The optional search `list_meals` and `list_ingredients` take. */
+const query = z
+  .string()
+  .max(MAX_QUERY_LENGTH)
+  .optional()
+  .describe("Keep only names containing this text, ignoring case and accents");
+
+/** One Ingredient in `list_ingredients`' output. */
+export const assistantIngredientSchema = z.object({
+  ingredientId: z.string().describe("Id of the Ingredient"),
+  name: z.string().describe("The Ingredient's name"),
+  caloriesPer100g: macroAmount.describe("Energy per 100 g, in kcal"),
+  proteinPer100g: macroAmount.describe("Protein per 100 g, in g"),
+  carbsPer100g: macroAmount.describe("Carbohydrates per 100 g, in g"),
+  fatPer100g: macroAmount.describe("Fat per 100 g, in g"),
+});
+
+/** One Ingredient of a Meal in `list_meals`' output. */
+export const assistantMealItemSchema = z.object({
+  ingredientId: z.string().describe("Id of the Ingredient"),
+  name: z.string().describe("The Ingredient's name"),
+  grams: macroAmount.describe("How much of it the Meal uses, in g"),
+  ...mealMacros,
+});
+
+/** One Meal in `list_meals`' output. */
+export const assistantMealSchema = z.object({
+  mealId: z.string().describe("Id of the Meal"),
+  name: z.string().describe("The Meal's name"),
+  ...mealMacros,
+  ingredients: z
+    .array(assistantMealItemSchema)
+    .describe("The Meal's Ingredients, in the order the Meal lists them"),
+});
+
+/** `list_meals`' input. */
+export const listMealsInputShape = {
+  query: query.describe(
+    "Keep only Meals whose name, or one of whose Ingredients' names, contains this text, ignoring case and accents",
+  ),
+};
+
+/** `list_meals`' structured output. */
+export const listMealsOutputShape = {
+  meals: z
+    .array(assistantMealSchema)
+    .describe("The matching Meals, newest first"),
+};
+
+/** `list_ingredients`' input. */
+export const listIngredientsInputShape = { query };
+
+/** `list_ingredients`' structured output. */
+export const listIngredientsOutputShape = {
+  ingredients: z
+    .array(assistantIngredientSchema)
+    .describe("The matching Ingredients, newest first"),
+};
+
+/** One Planned meal as `get_day` and `get_plan` report it. */
+export type AssistantPlannedMeal = z.infer<typeof assistantPlannedMealSchema>;
+
+/** One Meal Slot of a day as `get_day` and `get_plan` report it. */
+export type AssistantDaySlot = z.infer<typeof assistantDaySlotSchema>;
+
+/** One day of the plan as `get_day` and `get_plan` report it. */
+export type AssistantDay = z.infer<typeof assistantDaySchema>;
+
+/** One Meal as `list_meals` reports it. */
+export type AssistantMeal = z.infer<typeof assistantMealSchema>;
+
+/** One Ingredient as `list_ingredients` reports it. */
+export type AssistantIngredient = z.infer<typeof assistantIngredientSchema>;

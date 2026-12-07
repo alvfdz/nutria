@@ -72,6 +72,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 describe("/api/mcp without a valid token", () => {
@@ -206,6 +207,9 @@ describe("/api/mcp with a valid token", () => {
   });
 
   test("rate-limits each Owner on their own", async () => {
+    // Freeze the clock: the limiter refills a token every half second, so on
+    // a slow runner the loop below would earn one back before it ends.
+    vi.useFakeTimers({ toFake: ["Date"] });
     grantAs("busy-owner");
     const listTools = { jsonrpc: "2.0", id: 1, method: "tools/list" };
 
