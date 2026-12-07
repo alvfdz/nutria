@@ -7,5 +7,16 @@
  * @returns The value as a string, at most one decimal place.
  */
 export function formatMacro(value: number): string {
-  return String(Number(value.toFixed(1)));
+  return String(roundMacro(value));
+}
+
+/**
+ * Rounds a macro value to the one decimal place the Library shows, so sums
+ * of densities that land a hair off a whole number read as that number.
+ *
+ * @param value Macro quantity, in kcal or grams.
+ * @returns The value to at most one decimal place.
+ */
+export function roundMacro(value: number): number {
+  return Number(value.toFixed(1));
 }

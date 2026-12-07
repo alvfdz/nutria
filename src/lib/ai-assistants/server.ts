@@ -136,10 +136,11 @@ export function createMcpServer(ownerId: string): McpServer {
         "Returns one day of the Owner's plan: each Meal Slot in dining order " +
         "with its Planned meals, whether each was ticked as eaten, and its " +
         "macros. For the day and for each Meal Slot it gives the target, " +
-        "what was eaten, what is still planned, and what remains (target " +
-        "minus eaten, negative once over), in whole kcal and grams, as " +
-        "Nutria's Today page shows them. Only eaten Planned meals count " +
-        "against the budget. Leave out `date` for today on Nutria's server, " +
+        "what was eaten, what is still planned, and what remains, in whole " +
+        "kcal and grams. `remaining` is the target minus the eaten Planned " +
+        "meals only, negative once over, as Nutria's Today page counts it; " +
+        "subtract `stillPlanned` from it for what the rest of the plan " +
+        "leaves. Leave out `date` for today on Nutria's server, " +
         "which `today` reports. `day` is null until the Owner sets a Budget.",
       inputSchema: getDayInputShape,
       outputSchema: getDayOutputShape,

@@ -141,13 +141,17 @@ describe("toAssistantDay", () => {
     });
   });
 
-  test("matches the Today page's kcal left for the same data", () => {
+  test("matches the Today page's figures for the same data", () => {
     const goals = makeGoals({ calories: 2155 });
     const plans = [
-      makePlannedMeal({ id: "p1", meal: mealOf("a", 333.3), eaten: true }),
+      makePlannedMeal({
+        id: "p1",
+        meal: mealOf("a", 333.3, 21.7),
+        eaten: true,
+      }),
       makePlannedMeal({
         id: "p2",
-        meal: mealOf("b", 120.6),
+        meal: mealOf("b", 120.6, 8.4),
         eaten: true,
         sortOrder: 1,
       }),
@@ -161,11 +165,61 @@ describe("toAssistantDay", () => {
     const day = toAssistantDay(goals, plans, TODAY, TODAY);
     const todayPage = summarizeDay(buildDay(goals, plans, TODAY, TODAY));
 
+    const budget = todayPage.targetCalories;
+
     expect(day.remaining.calories).toBe(todayPage.caloriesLeft);
-    expect(day.eaten.calories).toBe(Math.round(todayPage.eaten.calories));
-    expect(day.stillPlanned.calories).toBe(
-      Math.round(todayPage.stillPlanned.calories),
+    expect(day.target.calories).toBe(budget);
+    expect(day.eaten).toMatchObject({
+      calories: Math.round(todayPage.eaten.calories),
+      proteinGrams: Math.round(todayPage.eaten.protein),
+    });
+    expect(day.stillPlanned).toMatchObject({
+      calories: Math.round(todayPage.stillPlanned.calories),
+      proteinGrams: Math.round(todayPage.stillPlanned.protein),
+    });
+    // The Today page shows each macro eaten against the day's target.
+    const target = buildDay(goals, plans, TODAY, TODAY).budget!;
+    expect(day.remaining).toEqual({
+      calories: Math.round(target.calories - todayPage.eaten.calories),
+      proteinGrams: Math.round(target.proteinGrams - todayPage.eaten.protein),
+      carbsGrams: Math.round(target.carbsGrams - todayPage.eaten.carbs),
+      fatGrams: Math.round(target.fatGrams - todayPage.eaten.fat),
+    });
+  });
+
+  test("counts each Meal Slot by the same rule as the day", () => {
+    const goals = makeGoals();
+    const plans = [
+      makePlannedMeal({ id: "p1", meal: mealOf("a", 250, 20), eaten: true }),
+      makePlannedMeal({
+        id: "p2",
+        meal: mealOf("b", 150, 5),
+        sortOrder: 1,
+      }),
+      makePlannedMeal({
+        id: "p3",
+        mealSlotId: "meal-slot-3",
+        meal: mealOf("c", 700, 40),
+        eaten: true,
+      }),
+    ];
+
+    const day = toAssistantDay(goals, plans, TODAY, TODAY);
+    const slotsEaten = day.mealSlots.reduce(
+      (sum, slot) => sum + slot.eaten.calories,
+      0,
     );
+
+    expect(slotsEaten).toBe(day.eaten.calories);
+    expect(day.mealSlots[0]).toMatchObject({
+      eaten: { calories: 250, proteinGrams: 20 },
+      stillPlanned: { calories: 150, proteinGrams: 5 },
+      remaining: { calories: 350, proteinGrams: 25 },
+    });
+    expect(day.mealSlots[2].remaining).toMatchObject({
+      calories: -100,
+      proteinGrams: 5,
+    });
   });
 
   test("reports what is left as negative once over", () => {

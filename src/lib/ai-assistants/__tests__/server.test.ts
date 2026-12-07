@@ -61,11 +61,23 @@ function stubPlans(plans: PlannedMeal[]) {
 }
 
 /**
- * Stubs the goals repository: only the test Owner has a Budget.
+ * Stubs the goals repository: every Owner has the same Budget, so a scoping
+ * test reaches the plan read rather than stopping at a missing Budget.
  */
 function stubGoals() {
-  vi.mocked(getGoals).mockImplementation(async (userId) =>
-    userId === testUser.id ? makeGoals() : null,
+  vi.mocked(getGoals).mockResolvedValue(makeGoals());
+}
+
+/**
+ * Every Planned meal id across some days of the plan.
+ *
+ * @param days Days as `get_day` and `get_plan` return them.
+ */
+function plannedMealIds(days: ReturnType<typeof toAssistantDay>[]) {
+  return days.flatMap((day) =>
+    day.mealSlots.flatMap((slot) =>
+      slot.plannedMeals.map((meal) => meal.plannedMealId),
+    ),
   );
 }
 
@@ -281,9 +293,18 @@ describe("get_day", () => {
     await connect(otherUser.id);
 
     const result = await call("get_day");
+    const day = result.structuredContent?.day as ReturnType<
+      typeof toAssistantDay
+    >;
 
     expect(getGoals).toHaveBeenCalledWith(otherUser.id);
-    expect(result.structuredContent).toEqual({ today: TODAY, day: null });
+    expect(getPlansForRange).toHaveBeenCalledWith(
+      otherUser.id,
+      dbDateFromKey(TODAY),
+      dbDateFromKey(TODAY),
+    );
+    expect(plannedMealIds([day])).toEqual([]);
+    expect(day.eaten.calories).toBe(0);
   });
 
   test("tells an Owner with no Budget yet where to set one", async () => {
@@ -370,8 +391,17 @@ describe("get_plan", () => {
       from: "2026-10-12",
       to: "2026-10-14",
     });
+    const days = result.structuredContent?.days as ReturnType<
+      typeof toAssistantDay
+    >[];
 
-    expect(result.structuredContent).toEqual({ today: TODAY, days: null });
+    expect(getPlansForRange).toHaveBeenCalledWith(
+      otherUser.id,
+      dbDateFromKey("2026-10-12"),
+      dbDateFromKey("2026-10-14"),
+    );
+    expect(days).toHaveLength(3);
+    expect(plannedMealIds(days)).toEqual([]);
   });
 
   test("tells an Owner with no Budget yet where to set one", async () => {
@@ -413,14 +443,15 @@ describe("get_plan", () => {
   });
 
   test.each([
-    ["no end", { from: TODAY }],
-    ["no start", { to: TODAY }],
-  ])("refuses a range with %s", async (_, args) => {
+    ["no end", { from: TODAY }, "to"],
+    ["no start", { to: TODAY }, "from"],
+  ])("refuses a range with %s", async (_, args, missing) => {
     await connect(testUser.id);
 
     const result = await call("get_plan", args);
 
     expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain(missing);
     expect(getPlansForRange).not.toHaveBeenCalled();
   });
 });
@@ -480,6 +511,17 @@ describe("list_meals", () => {
     await connect(testUser.id);
 
     const result = await call("list_meals", { query: "pizza" });
+
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toEqual({ meals: [] });
+    expect(result.content[0].text).toContain("No Meals");
+  });
+
+  test("says so when the Library has no Meals", async () => {
+    vi.mocked(listMeals).mockResolvedValue([]);
+    await connect(testUser.id);
+
+    const result = await call("list_meals");
 
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent).toEqual({ meals: [] });

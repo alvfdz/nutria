@@ -240,9 +240,6 @@ export const listIngredientsOutputShape = {
     .describe("The matching Ingredients, newest first"),
 };
 
-/** A day's or Meal Slot's budget figures as the tools report them. */
-export type AssistantBudgetFigures = z.infer<ReturnType<typeof budgetFigures>>;
-
 /** One Planned meal as `get_day` and `get_plan` report it. */
 export type AssistantPlannedMeal = z.infer<typeof assistantPlannedMealSchema>;
 

@@ -1,18 +1,9 @@
+import { roundMacro } from "@/lib/ingredients/format";
 import type { Ingredient } from "@/lib/ingredients/types";
 import { computeMealTotals, sumMealItems } from "@/lib/meals/macros";
 import type { Meal } from "@/lib/meals/types";
+import { macroFigures } from "./figures";
 import type { AssistantIngredient, AssistantMeal } from "./schema";
-
-/**
- * Rounds a computed macro amount to one decimal, as the Library shows it.
- * Sums of densities land a hair off the value a person would write.
- *
- * @param value A macro amount, in kcal or grams.
- * @returns The amount to one decimal place.
- */
-export function roundMacro(value: number): number {
-  return Number(value.toFixed(1));
-}
 
 /**
  * Shapes an Ingredient as `list_ingredients` returns it: its macros per
@@ -44,27 +35,15 @@ export function toAssistantIngredient(
  * @returns The Meal for an AI assistant.
  */
 export function toAssistantMeal(meal: Meal): AssistantMeal {
-  const totals = computeMealTotals(meal);
-
   return {
     mealId: meal.id,
     name: meal.name,
-    calories: roundMacro(totals.calories),
-    proteinGrams: roundMacro(totals.protein),
-    carbsGrams: roundMacro(totals.carbs),
-    fatGrams: roundMacro(totals.fat),
-    ingredients: meal.items.map((item) => {
-      const itemTotals = sumMealItems([item]);
-
-      return {
-        ingredientId: item.ingredientId,
-        name: item.ingredient.name,
-        grams: item.grams,
-        calories: roundMacro(itemTotals.calories),
-        proteinGrams: roundMacro(itemTotals.protein),
-        carbsGrams: roundMacro(itemTotals.carbs),
-        fatGrams: roundMacro(itemTotals.fat),
-      };
-    }),
+    ...macroFigures(computeMealTotals(meal), roundMacro),
+    ingredients: meal.items.map((item) => ({
+      ingredientId: item.ingredientId,
+      name: item.ingredient.name,
+      grams: item.grams,
+      ...macroFigures(sumMealItems([item]), roundMacro),
+    })),
   };
 }

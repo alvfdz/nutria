@@ -1,47 +1,29 @@
 import { addDays, dbDateFromKey } from "@/lib/calendar/week";
-import type { MacroBudget } from "@/lib/goals/budget";
+import { computeMacroBudget, type MacroBudget } from "@/lib/goals/budget";
 import type { Goals } from "@/lib/goals/types";
+import { roundMacro } from "@/lib/ingredients/format";
 import type { MealTotals } from "@/lib/meals/macros";
 import { budgetLeft, summarizeDay, summarizeSlot } from "@/lib/plan/today";
 import type { PlannedMeal } from "@/lib/plan/types";
 import { buildDay } from "@/lib/plan/views";
-import { roundMacro } from "./library";
-import {
-  MAX_PLAN_RANGE_DAYS,
-  type AssistantBudgetFigures,
-  type AssistantDay,
-} from "./schema";
+import { macroFigures } from "./figures";
+import { MAX_PLAN_RANGE_DAYS, type AssistantDay } from "./schema";
 
 /** Milliseconds in a calendar day, for counting the days of a range. */
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Rounds totals to the whole kcal and grams the Today page shows.
- *
- * @param totals Macro totals, as the plan domain sums them.
- * @returns The same figures, whole.
- */
-function wholeTotals(totals: MealTotals): AssistantBudgetFigures {
-  return {
-    calories: Math.round(totals.calories),
-    proteinGrams: Math.round(totals.protein),
-    carbsGrams: Math.round(totals.carbs),
-    fatGrams: Math.round(totals.fat),
-  };
-}
-
-/**
- * Rounds a budget to the whole kcal and grams the Today and Goals pages show.
+ * Reads a budget as totals, so its targets round like any other figure.
  *
  * @param budget A day's or Meal Slot's targets.
- * @returns The same targets, whole.
+ * @returns The same targets in the plan domain's totals shape.
  */
-function wholeBudget(budget: MacroBudget): AssistantBudgetFigures {
+function budgetTotals(budget: MacroBudget): MealTotals {
   return {
-    calories: Math.round(budget.calories),
-    proteinGrams: Math.round(budget.proteinGrams),
-    carbsGrams: Math.round(budget.carbsGrams),
-    fatGrams: Math.round(budget.fatGrams),
+    calories: budget.calories,
+    protein: budget.proteinGrams,
+    carbs: budget.carbsGrams,
+    fat: budget.fatGrams,
   };
 }
 
@@ -50,7 +32,10 @@ function wholeBudget(budget: MacroBudget): AssistantBudgetFigures {
  * every Meal Slot with its Planned meals, and what is left of the day's and
  * each slot's budget. The figures come from the same plan-domain code as the
  * Today page (`buildDay`, then `summarizeDay` and `summarizeSlot`), so they
- * agree with it: only Planned meals ticked as eaten are taken off the budget.
+ * agree with it: only Planned meals ticked as eaten are taken off the budget,
+ * for the day and for each Meal Slot alike. Each figure is rounded from the
+ * exact sums, as the Today page rounds them, so a rounded `remaining` can
+ * differ by one from the rounded `target` minus the rounded `eaten`.
  *
  * @param goals The Owner's goals, Meal Slots in dining order.
  * @param plans Planned meals; those of other days are ignored.
@@ -67,35 +52,31 @@ export function toAssistantDay(
 ): AssistantDay {
   const column = buildDay(goals, plans, date, today);
   const summary = summarizeDay(column);
-  // `buildDay` always sets a budget: it is built from the goals.
-  const budget = column.budget as MacroBudget;
+  const budget = computeMacroBudget(goals);
 
   return {
     date,
     isToday: column.isToday,
-    target: wholeBudget(budget),
-    eaten: wholeTotals(summary.eaten),
-    stillPlanned: wholeTotals(summary.stillPlanned),
-    remaining: wholeTotals(budgetLeft(budget, summary.eaten)),
+    target: macroFigures(budgetTotals(budget), Math.round),
+    eaten: macroFigures(summary.eaten, Math.round),
+    stillPlanned: macroFigures(summary.stillPlanned, Math.round),
+    remaining: macroFigures(budgetLeft(budget, summary.eaten), Math.round),
     mealSlots: column.slots.map((slot) => {
       const slotSummary = summarizeSlot(slot);
 
       return {
         mealSlotId: slot.id,
         name: slot.name,
-        target: wholeBudget(slot.target),
-        eaten: wholeTotals(slotSummary.eaten),
-        stillPlanned: wholeTotals(slotSummary.stillPlanned),
-        remaining: wholeTotals(slotSummary.left),
+        target: macroFigures(budgetTotals(slot.target), Math.round),
+        eaten: macroFigures(slotSummary.eaten, Math.round),
+        stillPlanned: macroFigures(slotSummary.stillPlanned, Math.round),
+        remaining: macroFigures(slotSummary.left, Math.round),
         plannedMeals: slot.meals.map((meal) => ({
           plannedMealId: meal.id,
           mealId: meal.mealId,
           name: meal.name,
           eaten: meal.eaten,
-          calories: roundMacro(meal.totals.calories),
-          proteinGrams: roundMacro(meal.totals.protein),
-          carbsGrams: roundMacro(meal.totals.carbs),
-          fatGrams: roundMacro(meal.totals.fat),
+          ...macroFigures(meal.totals, roundMacro),
         })),
       };
     }),
