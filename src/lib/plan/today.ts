@@ -1,6 +1,7 @@
+import type { MacroBudget } from "@/lib/goals/budget";
 import type { MealTotals } from "@/lib/meals/macros";
 import { sumTotals } from "./rollup";
-import type { DayColumn } from "./types";
+import type { DayColumn, PlannedMealView, SlotView } from "./types";
 
 /** Where a day stands: what has been eaten and what the plan still holds. */
 export type DaySummary = {
@@ -14,6 +15,16 @@ export type DaySummary = {
   caloriesLeft: number;
 };
 
+/** Where one Meal Slot of a day stands, by the same rule as the day. */
+export type SlotSummary = {
+  /** The sum of the slot's ticked meals. */
+  eaten: MealTotals;
+  /** The sum of the slot's planned meals not ticked yet. */
+  stillPlanned: MealTotals;
+  /** The slot's targets minus what was eaten, unrounded; negative once over. */
+  left: MealTotals;
+};
+
 /** How much of the budget bar each zone fills, as percentages of its width. */
 export type BudgetBarGeometry = {
   /** Width of the solid eaten zone. */
@@ -23,6 +34,45 @@ export type BudgetBarGeometry = {
 };
 
 /**
+ * Sums planned meals into those ticked as eaten and those not ticked yet.
+ *
+ * @param meals The meals to sum.
+ * @returns The eaten and still-planned totals; zeroes for no meals.
+ */
+function splitByTick(
+  meals: Pick<PlannedMealView, "eaten" | "totals">[],
+): Pick<DaySummary, "eaten" | "stillPlanned"> {
+  return {
+    eaten: sumTotals(
+      meals.filter((meal) => meal.eaten).map((meal) => meal.totals),
+    ),
+    stillPlanned: sumTotals(
+      meals.filter((meal) => !meal.eaten).map((meal) => meal.totals),
+    ),
+  };
+}
+
+/**
+ * What is left of a budget once the eaten meals are taken off it, macro by
+ * macro. Only eaten meals count: a planned meal hasn't been eaten yet.
+ *
+ * @param target The day's or slot's targets; `null` counts as zero targets.
+ * @param eaten What the ticked meals delivered.
+ * @returns Each target minus what was eaten, unrounded; negative once over.
+ */
+export function budgetLeft(
+  target: MacroBudget | null,
+  eaten: MealTotals,
+): MealTotals {
+  return {
+    calories: (target?.calories ?? 0) - eaten.calories,
+    protein: (target?.proteinGrams ?? 0) - eaten.protein,
+    carbs: (target?.carbsGrams ?? 0) - eaten.carbs,
+    fat: (target?.fatGrams ?? 0) - eaten.fat,
+  };
+}
+
+/**
  * Sums a day into eaten and still-planned meals. Only ticked meals reduce what
  * is left: a planned meal hasn't been eaten yet.
  *
@@ -30,21 +80,29 @@ export type BudgetBarGeometry = {
  * @returns The day's {@link DaySummary}.
  */
 export function summarizeDay(day: DayColumn): DaySummary {
-  const meals = day.slots.flatMap((slot) => slot.meals);
-  const eaten = sumTotals(
-    meals.filter((meal) => meal.eaten).map((meal) => meal.totals),
+  const { eaten, stillPlanned } = splitByTick(
+    day.slots.flatMap((slot) => slot.meals),
   );
-  const stillPlanned = sumTotals(
-    meals.filter((meal) => !meal.eaten).map((meal) => meal.totals),
-  );
-  const targetCalories = day.budget?.calories ?? 0;
 
   return {
     eaten,
     stillPlanned,
-    targetCalories,
-    caloriesLeft: Math.round(targetCalories - eaten.calories),
+    targetCalories: day.budget?.calories ?? 0,
+    caloriesLeft: Math.round(budgetLeft(day.budget, eaten).calories),
   };
+}
+
+/**
+ * Sums one Meal Slot of a day the way {@link summarizeDay} sums the whole day:
+ * only its ticked meals are taken off its targets.
+ *
+ * @param slot The slot to summarize, with its targets and planned meals.
+ * @returns The slot's {@link SlotSummary}.
+ */
+export function summarizeSlot(slot: SlotView): SlotSummary {
+  const { eaten, stillPlanned } = splitByTick(slot.meals);
+
+  return { eaten, stillPlanned, left: budgetLeft(slot.target, eaten) };
 }
 
 /**

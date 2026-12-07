@@ -2,18 +2,81 @@ import "server-only";
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+
+import { dbDateFromKey, todayKey } from "@/lib/calendar/week";
 import { getGoals } from "@/lib/goals/repository";
+import { filterIngredients } from "@/lib/ingredients/library";
+import { listIngredients } from "@/lib/ingredients/repository";
+import { filterMeals } from "@/lib/meals/library";
+import { listMeals } from "@/lib/meals/repository";
+import { getPlansForRange } from "@/lib/plan/repository";
 import packageJson from "../../../package.json";
 import { toAssistantBudget } from "./budget";
-import { getBudgetOutputShape } from "./schema";
+import { toAssistantIngredient, toAssistantMeal } from "./library";
+import { planRangeDays, planRangeError, toAssistantDay } from "./plan";
+import {
+  getBudgetOutputShape,
+  getDayInputShape,
+  getDayOutputShape,
+  getPlanInputShape,
+  getPlanOutputShape,
+  listIngredientsInputShape,
+  listIngredientsOutputShape,
+  listMealsInputShape,
+  listMealsOutputShape,
+  MAX_PLAN_RANGE_DAYS,
+} from "./schema";
 
 /** What AI assistants are told about Nutria when they connect. */
 const INSTRUCTIONS =
   "Nutria is the Owner's self-hosted nutrition planner. The Budget is their " +
   "daily calorie target and protein/carbs/fat split, divided into Meal " +
-  "Slots that each take a share of the day. Nutria recommends no targets: " +
+  "Slots that each take a share of the day. The Library holds their " +
+  "Ingredients (macros per 100 g) and Meals (Ingredients with grams). The " +
+  "plan places Meals in Meal Slots on dates as Planned meals; a Planned " +
+  "meal counts as eaten only once the Owner ticks it. Today is the date on " +
+  "Nutria's server, which every tool reports. Nutria recommends no targets: " +
   "report the Owner's own numbers, and suggest they set a Budget on the " +
   "Goals page when there is none.";
+
+/** What a plan tool says when the Owner has no Budget, so no Meal Slots. */
+const NO_BUDGET_TEXT =
+  "The Owner has not set a Budget yet, so there are no Meal Slots to plan " +
+  "into. They can set one on Nutria's Goals page.";
+
+/** The annotations every read tool carries: it changes nothing. */
+const READ_ONLY = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+} as const;
+
+/**
+ * A successful tool result: the structured output, with its JSON as the text
+ * for clients that read only text.
+ *
+ * @param structuredContent The tool's output, matching its output schema.
+ * @param text The text to send instead of the JSON, if any.
+ * @returns The tool result.
+ */
+function ok(
+  structuredContent: Record<string, unknown>,
+  text: string = JSON.stringify(structuredContent),
+): CallToolResult {
+  return { content: [{ type: "text", text }], structuredContent };
+}
+
+/**
+ * A tool error the AI assistant can act on, rather than a transport error.
+ *
+ * @param text What went wrong and what to ask for instead.
+ * @returns The tool error result.
+ */
+function toolError(text: string): CallToolResult {
+  return { content: [{ type: "text", text }], isError: true };
+}
 
 /**
  * Builds the MCP server for one request, acting for one Owner. The endpoint
@@ -21,9 +84,14 @@ const INSTRUCTIONS =
  * from the request's access token and is closed over by every tool, which
  * scopes its reads and writes by it. No tool takes an Owner from its input.
  *
- * Tools:
- * - `get_budget` (read-only): the Budget and Meal Slots, with each slot's
- *   targets.
+ * Tools, all read-only:
+ * - `get_budget`: the Budget and Meal Slots, with each slot's targets;
+ * - `get_day`: one day's Planned meals per Meal Slot, with what is left of
+ *   the day's and each slot's budget, as the Today page computes it;
+ * - `get_plan`: the same for every day of a range of up to
+ *   {@link MAX_PLAN_RANGE_DAYS} days;
+ * - `list_meals`: the Meals, with their Ingredients, grams and macros;
+ * - `list_ingredients`: the Ingredients, with their macros per 100 g.
  *
  * @param ownerId UUID of the Owner the access token was issued to.
  * @returns A server with every tool registered, not yet connected.
@@ -44,13 +112,7 @@ export function createMcpServer(ownerId: string): McpServer {
         "Slots in dining order with each one's share of the day and its " +
         "calorie and gram targets. `budget` is null until the Owner sets one.",
       outputSchema: getBudgetOutputShape,
-      annotations: {
-        title: "Get the Budget",
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
+      annotations: { title: "Get the Budget", ...READ_ONLY },
     },
     async () => {
       const goals = await getGoals(ownerId);
@@ -63,6 +125,140 @@ export function createMcpServer(ownerId: string): McpServer {
         content: [{ type: "text", text }],
         structuredContent: { budget },
       };
+    },
+  );
+
+  server.registerTool(
+    "get_day",
+    {
+      title: "Get a day of the plan",
+      description:
+        "Returns one day of the Owner's plan: each Meal Slot in dining order " +
+        "with its Planned meals, whether each was ticked as eaten, and its " +
+        "macros. For the day and for each Meal Slot it gives the target, " +
+        "what was eaten, what is still planned, and what remains (target " +
+        "minus eaten, negative once over), in whole kcal and grams, as " +
+        "Nutria's Today page shows them. Only eaten Planned meals count " +
+        "against the budget. Leave out `date` for today on Nutria's server, " +
+        "which `today` reports. `day` is null until the Owner sets a Budget.",
+      inputSchema: getDayInputShape,
+      outputSchema: getDayOutputShape,
+      annotations: { title: "Get a day of the plan", ...READ_ONLY },
+    },
+    async ({ date }) => {
+      const today = todayKey();
+      const day = date ?? today;
+      const goals = await getGoals(ownerId);
+
+      if (!goals) return ok({ today, day: null }, NO_BUDGET_TEXT);
+
+      const plans = await getPlansForRange(
+        ownerId,
+        dbDateFromKey(day),
+        dbDateFromKey(day),
+      );
+
+      return ok({ today, day: toAssistantDay(goals, plans, day, today) });
+    },
+  );
+
+  server.registerTool(
+    "get_plan",
+    {
+      title: "Get the plan for a range of days",
+      description:
+        "Returns the Owner's plan for every day from `from` to `to`, both " +
+        `included, at most ${MAX_PLAN_RANGE_DAYS} days at a time. Each day ` +
+        "has the same shape as `get_day`'s: its Meal Slots with their " +
+        "Planned meals, eaten or not, and the day's and each slot's target, " +
+        "eaten, still planned and remaining figures. `today` is today on " +
+        "Nutria's server. `days` is null until the Owner sets a Budget.",
+      inputSchema: getPlanInputShape,
+      outputSchema: getPlanOutputShape,
+      annotations: { title: "Get the plan for a range of days", ...READ_ONLY },
+    },
+    async ({ from, to }) => {
+      const rangeError = planRangeError(from, to);
+
+      if (rangeError) return toolError(rangeError);
+
+      const today = todayKey();
+      const goals = await getGoals(ownerId);
+
+      if (!goals) return ok({ today, days: null }, NO_BUDGET_TEXT);
+
+      const plans = await getPlansForRange(
+        ownerId,
+        dbDateFromKey(from),
+        dbDateFromKey(to),
+      );
+
+      return ok({
+        today,
+        days: planRangeDays(from, to).map((date) =>
+          toAssistantDay(goals, plans, date, today),
+        ),
+      });
+    },
+  );
+
+  server.registerTool(
+    "list_meals",
+    {
+      title: "List the Meals",
+      description:
+        "Lists the Meals in the Owner's Library, newest first, each with its " +
+        "total macros and its Ingredients with their grams and macros, to " +
+        "one decimal. Pass `query` to keep only Meals whose name, or one of " +
+        "whose Ingredients' names, contains it. Check here for an existing " +
+        "Meal before suggesting a new one.",
+      inputSchema: listMealsInputShape,
+      outputSchema: listMealsOutputShape,
+      annotations: { title: "List the Meals", ...READ_ONLY },
+    },
+    async ({ query }) => {
+      const meals = filterMeals(await listMeals(ownerId), query ?? "").map(
+        toAssistantMeal,
+      );
+
+      if (meals.length > 0) return ok({ meals });
+
+      return ok(
+        { meals },
+        query?.trim()
+          ? `No Meals in the Owner's Library match "${query}".`
+          : "No Meals in the Owner's Library yet.",
+      );
+    },
+  );
+
+  server.registerTool(
+    "list_ingredients",
+    {
+      title: "List the Ingredients",
+      description:
+        "Lists the Ingredients in the Owner's Library, newest first, each " +
+        "with its calories, protein, carbohydrates and fat per 100 g. Pass " +
+        "`query` to keep only Ingredients whose name contains it. Check here " +
+        "for an existing Ingredient before suggesting a new one.",
+      inputSchema: listIngredientsInputShape,
+      outputSchema: listIngredientsOutputShape,
+      annotations: { title: "List the Ingredients", ...READ_ONLY },
+    },
+    async ({ query }) => {
+      const ingredients = filterIngredients(
+        await listIngredients(ownerId),
+        query ?? "",
+      ).map(toAssistantIngredient);
+
+      if (ingredients.length > 0) return ok({ ingredients });
+
+      return ok(
+        { ingredients },
+        query?.trim()
+          ? `No Ingredients in the Owner's Library match "${query}".`
+          : "No Ingredients in the Owner's Library yet.",
+      );
     },
   );
 
