@@ -137,10 +137,12 @@ export function createMcpServer(ownerId: string): McpServer {
         "with its Planned meals, whether each was ticked as eaten, and its " +
         "macros. For the day and for each Meal Slot it gives the target, " +
         "what was eaten, what is still planned, and what remains, in whole " +
-        "kcal and grams. `remaining` is the target minus the eaten Planned " +
-        "meals only, negative once over, as Nutria's Today page counts it; " +
-        "subtract `stillPlanned` from it for what the rest of the plan " +
-        "leaves. Leave out `date` for today on Nutria's server, " +
+        "kcal and grams, and what remains two ways: `remainingAfterEaten` " +
+        "takes off only the Planned meals ticked as eaten, as Nutria's " +
+        "Today page counts what's left; `remainingAfterPlan` takes off " +
+        "every Planned meal, eaten or not, so it is the room left for more " +
+        "food. Both go negative once over. Leave out `date` for today on " +
+        "Nutria's server, " +
         "which `today` reports. `day` is null until the Owner sets a Budget.",
       inputSchema: getDayInputShape,
       outputSchema: getDayOutputShape,
@@ -172,7 +174,7 @@ export function createMcpServer(ownerId: string): McpServer {
         `included, at most ${MAX_PLAN_RANGE_DAYS} days at a time. Each day ` +
         "has the same shape as `get_day`'s: its Meal Slots with their " +
         "Planned meals, eaten or not, and the day's and each slot's target, " +
-        "eaten, still planned and remaining figures. `today` is today on " +
+        "eaten, still planned and both remaining figures. `today` is today on " +
         "Nutria's server. `days` is null until the Owner sets a Budget.",
       inputSchema: getPlanInputShape,
       outputSchema: getPlanOutputShape,

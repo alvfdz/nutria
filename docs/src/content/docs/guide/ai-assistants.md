@@ -12,7 +12,9 @@ Nutria has an [MCP](https://modelcontextprotocol.io) endpoint, so an AI assistan
 A connected assistant can read, but not yet change:
 
 - **Your Budget**: your daily calorie target, its protein/carbs/fat split, and each Meal Slot's share and targets.
-- **Any day of your plan**: the Planned meals in each Meal Slot, which ones you've ticked as eaten, and what's left of the day's and each Meal Slot's budget. What's left is worked out as on the [Today](/nutria/guide/today/) page: only meals you've ticked count as eaten.
+- **Any day of your plan**: the Planned meals in each Meal Slot, which ones you've ticked as eaten, and what's left of the day's and each Meal Slot's budget, counted two ways:
+  - **after what you've eaten**: only meals you've ticked count, as in the kcal left on the [Today](/nutria/guide/today/) page;
+  - **after everything planned**: every Planned meal counts, ticked or not, so it's the room left for more food.
 - **Your plan over a range of days**, up to 31 days at a time, such as a week.
 - **Your Meals**, with their Ingredients, grams and macros. It can search them by name or by Ingredient.
 - **Your Ingredients**, with their macros per 100 g. It can search them by name.

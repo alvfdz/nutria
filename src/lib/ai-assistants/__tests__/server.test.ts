@@ -284,7 +284,8 @@ describe("get_day", () => {
     expect(day.mealSlots.every((slot) => slot.plannedMeals.length === 0)).toBe(
       true,
     );
-    expect(day.remaining).toEqual(day.target);
+    expect(day.remainingAfterEaten).toEqual(day.target);
+    expect(day.remainingAfterPlan).toEqual(day.target);
   });
 
   test("never shows another Owner's plan", async () => {

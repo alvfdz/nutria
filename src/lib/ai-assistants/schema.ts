@@ -113,8 +113,11 @@ export const assistantDaySlotSchema = z.object({
   target: budgetFigures("The Meal Slot's share of the Budget"),
   eaten: budgetFigures("What the slot's eaten Planned meals delivered"),
   stillPlanned: budgetFigures("What the slot's uneaten Planned meals hold"),
-  remaining: budgetFigures(
-    "The slot's target minus what was eaten; negative once over",
+  remainingAfterEaten: budgetFigures(
+    "The slot's target minus its eaten Planned meals; negative once over",
+  ),
+  remainingAfterPlan: budgetFigures(
+    "The slot's target minus all its Planned meals, eaten or not: the room left for more; negative once over",
   ),
   plannedMeals: z
     .array(assistantPlannedMealSchema)
@@ -128,8 +131,11 @@ export const assistantDaySchema = z.object({
   target: budgetFigures("The day's Budget"),
   eaten: budgetFigures("What the day's eaten Planned meals delivered"),
   stillPlanned: budgetFigures("What the day's uneaten Planned meals hold"),
-  remaining: budgetFigures(
-    "The day's Budget minus what was eaten; negative once over",
+  remainingAfterEaten: budgetFigures(
+    "The day's Budget minus its eaten Planned meals, as the Today page's kcal left; negative once over",
+  ),
+  remainingAfterPlan: budgetFigures(
+    "The day's Budget minus all its Planned meals, eaten or not: the room left for more; negative once over",
   ),
   mealSlots: z
     .array(assistantDaySlotSchema)

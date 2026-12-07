@@ -96,7 +96,7 @@ describe("toAssistantDay", () => {
     expect(assistantDaySchema.safeParse(day).success).toBe(true);
   });
 
-  test("takes only eaten Planned meals off the day's and each slot's budget", () => {
+  test("takes the eaten Planned meals, then all of them, off each budget", () => {
     const goals = makeGoals();
     const plans = [
       makePlannedMeal({ id: "p1", meal: mealOf("a", 400, 30), eaten: true }),
@@ -122,22 +122,30 @@ describe("toAssistantDay", () => {
       fatGrams: 0,
     });
     expect(day.stillPlanned).toMatchObject({ calories: 600, proteinGrams: 20 });
-    expect(day.remaining).toEqual({
+    expect(day.remainingAfterEaten).toEqual({
       calories: 1600,
       proteinGrams: 120,
+      carbsGrams: 200,
+      fatGrams: 67,
+    });
+    expect(day.remainingAfterPlan).toEqual({
+      calories: 1000,
+      proteinGrams: 100,
       carbsGrams: 200,
       fatGrams: 67,
     });
     expect(day.mealSlots[0]).toMatchObject({
       target: { calories: 600, proteinGrams: 45 },
       eaten: { calories: 400, proteinGrams: 30 },
-      remaining: { calories: 200, proteinGrams: 15 },
+      remainingAfterEaten: { calories: 200, proteinGrams: 15 },
+      remainingAfterPlan: { calories: 200, proteinGrams: 15 },
     });
     expect(day.mealSlots[1]).toMatchObject({
       target: { calories: 800 },
       eaten: { calories: 0 },
       stillPlanned: { calories: 600 },
-      remaining: { calories: 800 },
+      remainingAfterEaten: { calories: 800 },
+      remainingAfterPlan: { calories: 200 },
     });
   });
 
@@ -167,7 +175,7 @@ describe("toAssistantDay", () => {
 
     const budget = todayPage.targetCalories;
 
-    expect(day.remaining.calories).toBe(todayPage.caloriesLeft);
+    expect(day.remainingAfterEaten.calories).toBe(todayPage.caloriesLeft);
     expect(day.target.calories).toBe(budget);
     expect(day.eaten).toMatchObject({
       calories: Math.round(todayPage.eaten.calories),
@@ -179,7 +187,7 @@ describe("toAssistantDay", () => {
     });
     // The Today page shows each macro eaten against the day's target.
     const target = buildDay(goals, plans, TODAY, TODAY).budget!;
-    expect(day.remaining).toEqual({
+    expect(day.remainingAfterEaten).toEqual({
       calories: Math.round(target.calories - todayPage.eaten.calories),
       proteinGrams: Math.round(target.proteinGrams - todayPage.eaten.protein),
       carbsGrams: Math.round(target.carbsGrams - todayPage.eaten.carbs),
@@ -187,7 +195,22 @@ describe("toAssistantDay", () => {
     });
   });
 
-  test("counts each Meal Slot by the same rule as the day", () => {
+  test("leaves the same room in a slot as the swap picker counts", () => {
+    const goals = makeGoals();
+    const plans = [
+      makePlannedMeal({ id: "p1", meal: mealOf("a", 250.4, 20), eaten: true }),
+      makePlannedMeal({ id: "p2", meal: mealOf("b", 150.3, 5), sortOrder: 1 }),
+    ];
+
+    const day = toAssistantDay(goals, plans, TODAY, TODAY);
+    const slot = buildDay(goals, plans, TODAY, TODAY).slots[0];
+
+    expect(day.mealSlots[0].remainingAfterPlan.calories).toBe(
+      Math.round(slot.target.calories - slot.totals.calories),
+    );
+  });
+
+  test("counts each Meal Slot by the same rules as the day", () => {
     const goals = makeGoals();
     const plans = [
       makePlannedMeal({ id: "p1", meal: mealOf("a", 250, 20), eaten: true }),
@@ -214,9 +237,10 @@ describe("toAssistantDay", () => {
     expect(day.mealSlots[0]).toMatchObject({
       eaten: { calories: 250, proteinGrams: 20 },
       stillPlanned: { calories: 150, proteinGrams: 5 },
-      remaining: { calories: 350, proteinGrams: 25 },
+      remainingAfterEaten: { calories: 350, proteinGrams: 25 },
+      remainingAfterPlan: { calories: 200, proteinGrams: 20 },
     });
-    expect(day.mealSlots[2].remaining).toMatchObject({
+    expect(day.mealSlots[2].remainingAfterEaten).toMatchObject({
       calories: -100,
       proteinGrams: 5,
     });
@@ -230,8 +254,8 @@ describe("toAssistantDay", () => {
       TODAY,
     );
 
-    expect(day.mealSlots[0].remaining.calories).toBe(-100);
-    expect(day.remaining.calories).toBe(1300);
+    expect(day.mealSlots[0].remainingAfterEaten.calories).toBe(-100);
+    expect(day.remainingAfterEaten.calories).toBe(1300);
   });
 
   test("leaves out Planned meals of other days", () => {
@@ -243,7 +267,8 @@ describe("toAssistantDay", () => {
     );
 
     expect(day.mealSlots.flatMap((slot) => slot.plannedMeals)).toEqual([]);
-    expect(day.remaining.calories).toBe(2000);
+    expect(day.remainingAfterEaten.calories).toBe(2000);
+    expect(day.remainingAfterPlan.calories).toBe(2000);
   });
 
   test("marks a day other than today", () => {

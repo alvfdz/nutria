@@ -32,10 +32,13 @@ function budgetTotals(budget: MacroBudget): MealTotals {
  * every Meal Slot with its Planned meals, and what is left of the day's and
  * each slot's budget. The figures come from the same plan-domain code as the
  * Today page (`buildDay`, then `summarizeDay` and `summarizeSlot`), so they
- * agree with it: only Planned meals ticked as eaten are taken off the budget,
- * for the day and for each Meal Slot alike. Each figure is rounded from the
- * exact sums, as the Today page rounds them, so a rounded `remaining` can
- * differ by one from the rounded `target` minus the rounded `eaten`.
+ * agree with it. Each budget is reported left two ways, for the day and for
+ * each Meal Slot alike: `remainingAfterEaten` takes off only the Planned
+ * meals ticked as eaten, as the Today page's kcal left does, and
+ * `remainingAfterPlan` takes off every Planned meal, as the swap picker
+ * counts a slot's room. Each figure is rounded from the exact sums, as the
+ * Today page rounds them, so a rounded remaining figure can differ by one
+ * from the rounded figures it comes from.
  *
  * @param goals The Owner's goals, Meal Slots in dining order.
  * @param plans Planned meals; those of other days are ignored.
@@ -60,7 +63,14 @@ export function toAssistantDay(
     target: macroFigures(budgetTotals(budget), Math.round),
     eaten: macroFigures(summary.eaten, Math.round),
     stillPlanned: macroFigures(summary.stillPlanned, Math.round),
-    remaining: macroFigures(budgetLeft(budget, summary.eaten), Math.round),
+    remainingAfterEaten: macroFigures(
+      budgetLeft(budget, summary.eaten),
+      Math.round,
+    ),
+    remainingAfterPlan: macroFigures(
+      budgetLeft(budget, column.planned),
+      Math.round,
+    ),
     mealSlots: column.slots.map((slot) => {
       const slotSummary = summarizeSlot(slot);
 
@@ -70,7 +80,11 @@ export function toAssistantDay(
         target: macroFigures(budgetTotals(slot.target), Math.round),
         eaten: macroFigures(slotSummary.eaten, Math.round),
         stillPlanned: macroFigures(slotSummary.stillPlanned, Math.round),
-        remaining: macroFigures(slotSummary.left, Math.round),
+        remainingAfterEaten: macroFigures(slotSummary.left, Math.round),
+        remainingAfterPlan: macroFigures(
+          budgetLeft(slot.target, slot.totals),
+          Math.round,
+        ),
         plannedMeals: slot.meals.map((meal) => ({
           plannedMealId: meal.id,
           mealId: meal.mealId,
