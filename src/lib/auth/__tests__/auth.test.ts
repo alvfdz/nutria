@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
   deleteUnconsentedClients,
   revokeAllConnectedApps,
+  revokeUnconsentedGrant,
 } from "@/lib/ai-assistants/repository";
 import { hashToken } from "@/lib/ai-assistants/tokens";
 import {
@@ -37,6 +38,7 @@ vi.mock("@better-auth/oauth-provider", () => ({
 vi.mock("@/lib/ai-assistants/repository", () => ({
   deleteUnconsentedClients: vi.fn(),
   revokeAllConnectedApps: vi.fn(),
+  revokeUnconsentedGrant: vi.fn(),
 }));
 // Hands the hook back as is, so the suite can check which one is wired.
 vi.mock("better-auth/api", async (importOriginal) => ({
@@ -263,6 +265,38 @@ describe("afterAuthEndpoint", () => {
     );
 
     expect(deleteUnconsentedClients).not.toHaveBeenCalled();
+  });
+
+  test("lets tokens through while the Owner still consents", async () => {
+    vi.mocked(revokeUnconsentedGrant).mockResolvedValue(false);
+
+    await expect(
+      afterAuthEndpoint(
+        afterContext("/oauth2/token", { access_token: "issued" }),
+      ),
+    ).resolves.toBeUndefined();
+    expect(revokeUnconsentedGrant).toHaveBeenCalledWith("issued");
+  });
+
+  test("refuses tokens issued after the Connected app was revoked", async () => {
+    vi.mocked(revokeUnconsentedGrant).mockResolvedValue(true);
+
+    const error = await afterAuthEndpoint(
+      afterContext("/oauth2/token", { access_token: "issued" }),
+    ).catch((caught) => caught);
+
+    expect(error).toBeInstanceOf(APIError);
+    expect(error.status).toBe("BAD_REQUEST");
+    expect(error.body).toMatchObject({ error: "invalid_grant" });
+  });
+
+  test("skips the check when no token was issued", async () => {
+    await afterAuthEndpoint(
+      afterContext("/oauth2/token", new APIError("BAD_REQUEST")),
+    );
+    await afterAuthEndpoint(afterContext("/oauth2/token", { error: "x" }));
+
+    expect(revokeUnconsentedGrant).not.toHaveBeenCalled();
   });
 
   test("does nothing after other endpoints", async () => {

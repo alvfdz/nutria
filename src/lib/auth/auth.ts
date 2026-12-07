@@ -9,6 +9,7 @@ import { mcpUrl } from "@/lib/ai-assistants/endpoints";
 import {
   deleteUnconsentedClients,
   revokeAllConnectedApps,
+  revokeUnconsentedGrant,
 } from "@/lib/ai-assistants/repository";
 import { SUPPORTED_SCOPES } from "@/lib/ai-assistants/scopes";
 import { hashToken } from "@/lib/ai-assistants/tokens";
@@ -54,12 +55,18 @@ export type AfterEndpointContext = {
  * - After a successful `/change-password`, revokes every Connected app of
  *   the Owner, so a suspected compromise is cleaned up in one step. A
  *   failure here fails the request, so the Owner sees it and can retry.
+ * - After `/oauth2/token` issues tokens, refuses them if the Owner no longer
+ *   consents to the client (see `revokeUnconsentedGrant`), so an
+ *   authorization code issued just before a revoke or password change can't
+ *   reconnect the assistant behind the Owner's back.
  * - After a successful `/oauth2/register`, deletes the client registrations
  *   that never got consent (see `deleteUnconsentedClients`). Registration is
  *   the only way they are added, so cleaning up there bounds them without a
  *   scheduler. A failure is logged and the registration still answered.
  *
  * @param ctx The endpoint's path and what it returned.
+ * @throws {APIError} `BAD_REQUEST` with `invalid_grant` when tokens were
+ * issued to a Connected app the Owner has revoked.
  * @throws {Error} If revoking the Connected apps fails.
  */
 export async function afterAuthEndpoint(
@@ -71,6 +78,15 @@ export async function afterAuthEndpoint(
   if (ctx.path === "/change-password") {
     const userId = (returned as { user?: { id?: string } } | null)?.user?.id;
     if (userId) await revokeAllConnectedApps(userId);
+  } else if (ctx.path === "/oauth2/token") {
+    const issued = (returned as { access_token?: unknown } | null)
+      ?.access_token;
+    if (typeof issued === "string" && (await revokeUnconsentedGrant(issued))) {
+      throw new APIError("BAD_REQUEST", {
+        error: "invalid_grant",
+        error_description: "The Owner revoked this app's access.",
+      });
+    }
   } else if (ctx.path === "/oauth2/register") {
     try {
       await deleteUnconsentedClients();

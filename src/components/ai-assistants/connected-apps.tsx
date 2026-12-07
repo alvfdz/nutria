@@ -42,8 +42,7 @@ export function ConnectedApps({ apps }: { apps: ConnectedAppView[] }) {
             No connected apps
           </EmptyTitle>
           <EmptyDescription>
-            Connect an AI assistant to ask it what&apos;s left for today or to
-            plan your week.
+            Connect an AI assistant to ask it about your Nutria.
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>

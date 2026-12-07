@@ -11,6 +11,7 @@ import {
   listConnectedApps,
   revokeAllConnectedApps,
   revokeConnectedApp,
+  revokeUnconsentedGrant,
   UNCONSENTED_CLIENT_TTL_MS,
 } from "@/lib/ai-assistants/repository";
 import { hashToken } from "@/lib/ai-assistants/tokens";
@@ -29,7 +30,7 @@ const tx = {
 const prisma = {
   oauthAccessToken: { findUnique: vi.fn() },
   oauthClient: { findUnique: vi.fn(), deleteMany: vi.fn() },
-  oauthConsent: { findMany: vi.fn() },
+  oauthConsent: { findMany: vi.fn(), count: vi.fn() },
   $transaction: vi.fn(),
 };
 
@@ -284,6 +285,63 @@ describe("listConnectedApps", () => {
 
     expect(apps).toHaveLength(1);
     expect(apps[0].connectedAt).toBe(NOW);
+  });
+});
+
+describe("listConnectedApps after a reconnection", () => {
+  test("ignores tokens from before the current consent", async () => {
+    prisma.oauthConsent.findMany.mockResolvedValue([
+      {
+        clientId: "client-1",
+        createdAt: NOW,
+        client: { name: "Claude", accessTokens: [{ createdAt: EARLIER }] },
+      },
+    ]);
+
+    const [app] = await listConnectedApps(testUser.id);
+
+    expect(app.lastUsedAt).toBeNull();
+  });
+});
+
+describe("revokeUnconsentedGrant", () => {
+  test("leaves a grant the Owner still consents to alone", async () => {
+    prisma.oauthAccessToken.findUnique.mockResolvedValue(tokenRow());
+    prisma.oauthConsent.count.mockResolvedValue(1);
+
+    await expect(revokeUnconsentedGrant("the-token", NOW)).resolves.toBe(false);
+    expect(prisma.oauthConsent.count).toHaveBeenCalledWith({
+      where: { userId: testUser.id, clientId: "client-1" },
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  test("revokes a grant issued after its consent was withdrawn", async () => {
+    prisma.oauthAccessToken.findUnique.mockResolvedValue(tokenRow());
+    prisma.oauthConsent.count.mockResolvedValue(0);
+
+    await expect(revokeUnconsentedGrant("the-token", NOW)).resolves.toBe(true);
+    expect(prisma.oauthAccessToken.findUnique).toHaveBeenCalledWith({
+      where: { token: hashToken("the-token") },
+      select: { userId: true, clientId: true },
+    });
+    for (const model of [tx.oauthAccessToken, tx.oauthRefreshToken]) {
+      expect(model.updateMany).toHaveBeenCalledWith({
+        where: { userId: testUser.id, clientId: "client-1", revoked: null },
+        data: { revoked: NOW },
+      });
+    }
+  });
+
+  test("ignores a token it can't find or that acts for no Owner", async () => {
+    prisma.oauthAccessToken.findUnique.mockResolvedValue(null);
+    await expect(revokeUnconsentedGrant("the-token", NOW)).resolves.toBe(false);
+
+    prisma.oauthAccessToken.findUnique.mockResolvedValue(
+      tokenRow({ userId: null }),
+    );
+    await expect(revokeUnconsentedGrant("the-token", NOW)).resolves.toBe(false);
+    expect(prisma.oauthConsent.count).not.toHaveBeenCalled();
   });
 });
 
