@@ -7,32 +7,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getConsentClient } from "@/lib/ai-assistants/repository";
 import { abilitiesFor } from "@/lib/ai-assistants/scopes";
 import { getAuth } from "@/lib/auth/auth";
+import { toQuery, type SearchParams } from "@/lib/auth/oauth-request";
 import { getCurrentUser } from "@/lib/auth/session";
 import { CARD_CLASS, CARD_TITLE_CLASS } from "@/lib/design-system";
 
 export const metadata: Metadata = { title: "Connect an AI assistant" };
-
-/** What a consent screen's query holds, as Next.js hands it over. */
-type SearchParams = Record<string, string | string[] | undefined>;
-
-/**
- * Rebuilds the query the authorization server signed, keeping repeated
- * parameters.
- *
- * @param params The page's search params.
- * @returns The query string, without a leading `?`.
- */
-function toQuery(params: SearchParams): string {
-  const query = new URLSearchParams();
-
-  for (const [key, value] of Object.entries(params)) {
-    for (const item of Array.isArray(value) ? value : [value]) {
-      if (item !== undefined) query.append(key, item);
-    }
-  }
-
-  return query.toString();
-}
 
 /**
  * Reads the first value of a parameter.

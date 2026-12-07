@@ -2,7 +2,14 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { LoginForm } from "@/components/auth/login-form";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { isSignedOAuthRequest } from "@/lib/auth/oauth-request";
 import { safeNextPath } from "@/lib/auth/redirect";
 import { getCurrentUser, hasAnyUser } from "@/lib/auth/session";
 import {
@@ -19,16 +26,26 @@ const PASSWORD_RESET_DOCS =
 
 /**
  * Login screen. A fresh install with no account yet goes to `/setup`
- * instead, and an already signed-in visitor goes straight to `next`. Nutria
+ * instead, and an already signed-in visitor goes straight to `next`.
+ *
+ * The exception is an AI assistant's signed authorization request: Better
+ * Auth's OAuth provider sends a signed-in Owner here when the assistant asks
+ * for a fresh sign-in (`prompt=login`, `prompt=create`, or a `max_age` the
+ * session is older than). Redirecting would drop the request, so the form is
+ * shown, and signing in hands it back to the provider. Nutria
  * sends no email, so the screen points a locked-out owner at the guide to
  * resetting the password, which covers both a server and the desktop app.
  */
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  const { next: rawNext } = await searchParams;
+  const params = await searchParams;
+  const rawNext = params.next;
   const next = safeNextPath(Array.isArray(rawNext) ? rawNext[0] : rawNext);
 
   if (!(await hasAnyUser())) redirect("/setup");
-  if (await getCurrentUser()) redirect(next);
+
+  const user = await getCurrentUser();
+  const reprompted = user !== null && (await isSignedOAuthRequest(params));
+  if (user && !reprompted) redirect(next);
 
   return (
     <Card className={CARD_CLASS}>
@@ -36,6 +53,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <CardTitle className={CARD_TITLE_CLASS}>
           <h1>Sign in</h1>
         </CardTitle>
+        {reprompted ? (
+          <CardDescription>
+            Your AI assistant asked you to sign in again.
+          </CardDescription>
+        ) : null}
       </CardHeader>
       <CardContent className="grid gap-4">
         <LoginForm next={next} />

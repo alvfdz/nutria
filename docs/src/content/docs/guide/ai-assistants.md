@@ -58,6 +58,7 @@ The desktop app serves the same endpoint on its local address, `http://127.0.0.1
 
 ## Troubleshooting
 
+- **Asked to sign in although you already are**: some assistants ask Nutria to confirm it's you. Sign in again and the connection carries on.
 - **"This request has expired"** on the consent screen: the request is valid for ten minutes. Start connecting again from the assistant.
 - **The assistant can't reach Nutria**: check that it can open the MCP URL. A cloud assistant needs HTTPS and a public address.
 - **The assistant reports too many requests**: each account can make 120 requests a minute to the MCP URL. Wait a minute and try again.
