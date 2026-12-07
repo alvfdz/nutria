@@ -191,20 +191,20 @@ export const getPlanOutputShape = {
  * An id a plan-changing tool takes. Nutria's ids are UUIDs, so anything else
  * is refused as invalid input before it reaches the plan.
  *
- * @param what What the id names, for its description.
+ * @param what The id's field name, for the error message.
  * @returns The schema for the id.
  */
-function id(what: string) {
-  return z.uuid({ error: `Use a ${what} id as Nutria's tools return it` });
+function uuidOf(what: string) {
+  return z.uuid({ error: `Use a ${what} as Nutria's tools return it` });
 }
 
 /** The id of a Planned meal, as `get_day` and `get_plan` return it. */
-const plannedMealId = id("plannedMealId").describe(
+const plannedMealId = uuidOf("plannedMealId").describe(
   "Id of the Planned meal, as get_day and get_plan return it",
 );
 
 /** The id of a Meal Slot, as `get_day` and `get_plan` return it. */
-const mealSlotId = id("mealSlotId").describe(
+const mealSlotId = uuidOf("mealSlotId").describe(
   "Id of the Meal Slot, as get_day and get_plan return it",
 );
 
@@ -219,7 +219,7 @@ const changedDay = assistantDaySchema
 export const planMealInputShape = {
   date: dateKey.describe("The day to plan on, YYYY-MM-DD; today or later"),
   mealSlotId,
-  mealId: id("mealId").describe(
+  mealId: uuidOf("mealId").describe(
     "Id of the Meal to plan, as list_meals returns it",
   ),
 };

@@ -92,8 +92,8 @@ const PLAN_WRITE = {
 
 /** What a plan-changing tool says when it fails for a reason not its own. */
 const UNEXPECTED_ERROR_TEXT =
-  "Nutria could not change the plan just now. Nothing was changed by this " +
-  "call unless get_day shows otherwise; try again in a moment.";
+  "Nutria could not finish this change just now. Check the plan with " +
+  "get_day to see whether it was made before trying again.";
 
 /**
  * A successful tool result: the structured output, with its JSON as the text
@@ -146,6 +146,22 @@ async function readDays(
   );
 
   return dates.map((date) => toAssistantDay(goals, plans, date, today));
+}
+
+/**
+ * Reads one day of the Owner's plan as it stands now.
+ *
+ * @param ownerId The Owner.
+ * @param date The day, `YYYY-MM-DD`.
+ * @param today The server's today, `YYYY-MM-DD`.
+ * @returns The day, or `null` when the Owner has no Budget.
+ */
+async function readDay(
+  ownerId: string,
+  date: string,
+  today: string,
+): Promise<AssistantDay | null> {
+  return (await readDays(ownerId, [date], today))?.[0] ?? null;
 }
 
 /**
@@ -402,9 +418,11 @@ export function createMcpServer(ownerId: string): McpServer {
           mealId,
           today,
         );
-        const days = await readDays(ownerId, [date], today);
-
-        return ok({ today, plannedMealId, day: days?.[0] ?? null });
+        return ok({
+          today,
+          plannedMealId,
+          day: await readDay(ownerId, date, today),
+        });
       });
     },
   );
@@ -482,9 +500,7 @@ export function createMcpServer(ownerId: string): McpServer {
         if (!plan) throw new PlannedMealNotFoundError(plannedMealId);
 
         await removePlannedMeal(ownerId, plannedMealId, today);
-        const days = await readDays(ownerId, [plan.date], today);
-
-        return ok({ today, day: days?.[0] ?? null });
+        return ok({ today, day: await readDay(ownerId, plan.date, today) });
       });
     },
   );
@@ -512,9 +528,11 @@ export function createMcpServer(ownerId: string): McpServer {
 
       return changePlan(today, async () => {
         await setPlanMealEaten(ownerId, plannedMealId, eaten, today);
-        const days = await readDays(ownerId, [today], today);
-
-        return ok({ today, plannedMealId, day: days?.[0] ?? null });
+        return ok({
+          today,
+          plannedMealId,
+          day: await readDay(ownerId, today, today),
+        });
       });
     },
   );

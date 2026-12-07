@@ -713,7 +713,7 @@ describe("unexpected failures", () => {
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).not.toContain("database down");
-    expect(textOf(result)).toContain("try again");
+    expect(textOf(result)).toContain("get_day");
     expect(log).toHaveBeenCalledWith(expect.any(String), error);
   });
 });
