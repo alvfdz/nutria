@@ -45,7 +45,9 @@ It is on by default, with no setting to change. It is built from `BETTER_AUTH_UR
 
 The name on the consent screen is whatever the assistant registered with, and Nutria can't check it. Allow only an assistant you're connecting at that moment, and check that the address it sends you back to is the one you expect.
 
-Once allowed, the assistant stays connected without asking you to sign in again. It loses access by itself after 90 days without use. Signing out of Nutria in your browser doesn't disconnect it: revoke it from [Connected apps](#connected-apps) instead.
+Once allowed, the assistant stays connected without asking you to sign in again, even after you sign out of Nutria in your browser. It loses access by itself after 90 days without use. To disconnect it, revoke it from [Connected apps](#connected-apps).
+
+This relies on the assistant asking to stay signed in (the `offline_access` permission), which Nutria offers and most assistants request. One that doesn't has to come back to Nutria about once an hour, and as soon as you sign out. If you're signed in, it gets through without showing you anything; if not, you're asked to sign in again.
 
 ## Connected apps
 

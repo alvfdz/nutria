@@ -226,6 +226,21 @@ describe("/api/mcp with a valid token", () => {
     grantAs("quiet-owner");
     expect((await POST(mcpRequest(listTools))).status).toBe(200);
   });
+
+  test("doesn't count refused GET and DELETE requests against the Owner", async () => {
+    grantAs("polling-owner");
+
+    for (let index = 0; index < MCP_RATE_LIMIT_PER_MIN + 5; index += 1) {
+      const handler = index % 2 === 0 ? GET : DELETE;
+      expect(
+        (await handler(mcpRequest(undefined, "Bearer valid-token", "GET")))
+          .status,
+      ).toBe(405);
+    }
+
+    const listTools = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+    expect((await POST(mcpRequest(listTools))).status).toBe(200);
+  });
 });
 
 describe("OPTIONS /api/mcp", () => {

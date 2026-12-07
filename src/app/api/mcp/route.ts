@@ -44,9 +44,9 @@ async function authenticate(request: Request): Promise<AccessGrant | Response> {
 
 /**
  * Handles one MCP request. Authenticates it first, so any request without a
- * valid token gets the challenge that starts authorization, then applies the
- * Owner's rate limit, then hands it to a fresh MCP server acting for that
- * Owner.
+ * valid token gets the challenge that starts authorization, then refuses
+ * anything but POST, then applies the Owner's rate limit, then hands it to a
+ * fresh MCP server acting for that Owner.
  *
  * The endpoint is stateless Streamable HTTP: no session id, no
  * server-to-client stream, and a JSON answer to every POST. GET (which would
@@ -60,9 +60,8 @@ async function handle(request: Request): Promise<Response> {
   const grant = await authenticate(request);
   if (grant instanceof Response) return grant;
 
-  const throttle = limiter.take(grant.ownerId);
-  if (!throttle.allowed) return rateLimitedResponse(throttle.retryAfterSeconds);
-
+  // Refused before the rate limit, so a client probing for a stream doesn't
+  // use up the allowance its tool calls need.
   if (request.method !== "POST") {
     return withCors(
       Response.json(
@@ -71,6 +70,9 @@ async function handle(request: Request): Promise<Response> {
       ),
     );
   }
+
+  const throttle = limiter.take(grant.ownerId);
+  if (!throttle.allowed) return rateLimitedResponse(throttle.retryAfterSeconds);
 
   const server = createMcpServer(grant.ownerId);
   const transport = new WebStandardStreamableHTTPServerTransport({
