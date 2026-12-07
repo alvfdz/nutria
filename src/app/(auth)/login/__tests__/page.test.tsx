@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import LoginPage from "@/app/(auth)/login/page";
+import { isSignedOAuthRequest } from "@/lib/auth/oauth-request";
 import { getCurrentUser, hasAnyUser } from "@/lib/auth/session";
 import { testUser } from "@test/factories";
 
@@ -17,11 +18,15 @@ vi.mock("@/lib/auth/session", () => ({
   hasAnyUser: vi.fn(),
 }));
 vi.mock("@/lib/auth/client", () => ({ authClient: {} }));
+vi.mock("@/lib/auth/oauth-request", () => ({
+  isSignedOAuthRequest: vi.fn(),
+}));
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(hasAnyUser).mockResolvedValue(true);
   vi.mocked(getCurrentUser).mockResolvedValue(null);
+  vi.mocked(isSignedOAuthRequest).mockResolvedValue(false);
 });
 
 /** Resolves the page for the given query, the way Next.js would. */
@@ -82,6 +87,39 @@ describe("LoginPage", () => {
       "NEXT_REDIRECT",
     );
     expect(redirect).toHaveBeenCalledWith("/meals");
+  });
+
+  test("asks a signed-in Owner to sign in again when an AI assistant requires it", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(testUser);
+    vi.mocked(isSignedOAuthRequest).mockResolvedValue(true);
+    const query = { client_id: "client-1", prompt: "login", sig: "signature" };
+
+    render(await page(query));
+
+    expect(redirect).not.toHaveBeenCalled();
+    expect(isSignedOAuthRequest).toHaveBeenCalledWith(query);
+    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+    expect(
+      screen.getByText("Your AI assistant asked you to sign in again."),
+    ).toBeInTheDocument();
+  });
+
+  test("still sends a signed-in visitor on when the signature doesn't check out", async () => {
+    vi.mocked(getCurrentUser).mockResolvedValue(testUser);
+
+    await expect(page({ sig: "forged", next: "/goals" })).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
+    expect(redirect).toHaveBeenCalledWith("/goals");
+  });
+
+  test("says nothing about assistants on an ordinary sign-in", async () => {
+    render(await page());
+
+    expect(isSignedOAuthRequest).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText("Your AI assistant asked you to sign in again."),
+    ).not.toBeInTheDocument();
   });
 
   test("points a locked-out owner at the password reset guide", async () => {
