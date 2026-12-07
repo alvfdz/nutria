@@ -1,9 +1,13 @@
 import "server-only";
 
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
 
+import { mcpUrl } from "@/lib/ai-assistants/endpoints";
+import { SUPPORTED_SCOPES } from "@/lib/ai-assistants/scopes";
+import { hashToken } from "@/lib/ai-assistants/tokens";
 import { getPrisma } from "@/lib/db/prisma";
 import { CLIENT_IP_HEADER } from "./client-ip";
 import { SIGN_UP_CLOSED } from "./errors";
@@ -30,6 +34,72 @@ export async function allowOnlyFirstUser(): Promise<void> {
   }
 }
 
+/** How long an AI assistant's access token works: one hour. */
+export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
+
+/**
+ * How long an AI assistant's refresh token works if it goes unused: 90 days.
+ * Each use rotates it and the new one gets the full 90 days again, so an
+ * assistant in use stays connected and a forgotten one loses access.
+ */
+export const REFRESH_TOKEN_TTL_SECONDS = 90 * 24 * 60 * 60;
+
+/**
+ * Client registrations allowed per client address and minute. Registration
+ * is open (it grants nothing until the Owner consents), so this is what keeps
+ * an exposed instance from being flooded with clients.
+ */
+export const REGISTRATION_RATE_LIMIT = { window: 60, max: 5 };
+
+/**
+ * Builds the OAuth 2.1 authorization server AI assistants sign in through
+ * (docs/adr/0001-agents-sign-in-with-oauth.md): authorization code with PKCE,
+ * open dynamic client registration, and the token and revocation endpoints,
+ * all under `/api/auth/oauth2/*`. Its discovery metadata is served at the
+ * root by `src/app/.well-known/`.
+ *
+ * - An assistant that isn't signed in is sent to `/login`, which hands the
+ *   signed request back to the provider once the Owner signs in; it then
+ *   sends the browser to `/consent`, where the Owner allows or denies it.
+ * - Access tokens are opaque and stored hashed with {@link hashToken}, so the
+ *   MCP endpoint can look them up (and see a revocation at once) without the
+ *   JWT plugin.
+ * - The one protected resource is the MCP endpoint; any client may request
+ *   it, since every client is an AI assistant.
+ * - Only the user-facing grants are offered: no client credentials.
+ *
+ * @returns The plugin, configured.
+ * @throws {Error} If `BETTER_AUTH_URL` is unset or invalid.
+ */
+function createOAuthProvider() {
+  return oauthProvider({
+    loginPage: "/login",
+    consentPage: "/consent",
+    scopes: [...SUPPORTED_SCOPES],
+    grantTypes: ["authorization_code", "refresh_token"],
+    accessTokenExpiresIn: ACCESS_TOKEN_TTL_SECONDS,
+    refreshTokenExpiresIn: REFRESH_TOKEN_TTL_SECONDS,
+    disableJwtPlugin: true,
+    storeTokens: { hash: async (token) => hashToken(token) },
+    allowDynamicClientRegistration: true,
+    allowUnauthenticatedClientRegistration: true,
+    // Lets native clients that leave `application_type` out register their
+    // loopback callbacks.
+    clientRegistrationDefaultApplicationType: "infer",
+    resources: [
+      {
+        identifier: mcpUrl(),
+        name: "Nutria MCP endpoint",
+        // Spelled out: left out, the provider stores `null`, which a Prisma
+        // list column refuses.
+        allowedScopes: [...SUPPORTED_SCOPES],
+      },
+    ],
+    enforcePerClientResources: false,
+    rateLimit: { register: REGISTRATION_RATE_LIMIT },
+  });
+}
+
 /**
  * Builds the Better Auth instance: email and password credentials stored
  * through the Prisma adapter, and UUID ids so auth rows follow the same id
@@ -42,6 +112,9 @@ export async function allowOnlyFirstUser(): Promise<void> {
  *
  * `BETTER_AUTH_SECRET` (cookie signing) and `BETTER_AUTH_URL` (public origin)
  * are read from the environment by Better Auth itself.
+ *
+ * The OAuth provider plugin makes Nutria the authorization server AI
+ * assistants sign in through (see `createOAuthProvider`).
  *
  * The rate limiter keys clients by {@link CLIENT_IP_HEADER}, which the
  * container's entrypoint sets from the connection itself, never by
@@ -63,6 +136,7 @@ function createAuth() {
     databaseHooks: {
       user: { create: { before: allowOnlyFirstUser } },
     },
+    plugins: [createOAuthProvider()],
   });
 }
 
@@ -81,7 +155,7 @@ const globalForAuth = globalThis as typeof globalThis & {
  * instance rather than rebuild it per edit.
  *
  * @returns The process-wide Better Auth instance.
- * @throws {Error} If `DATABASE_URL` is unset or empty.
+ * @throws {Error} If `DATABASE_URL` or `BETTER_AUTH_URL` is unset or empty.
  */
 export function getAuth(): Auth {
   globalForAuth.__nutriaAuth ??= createAuth();

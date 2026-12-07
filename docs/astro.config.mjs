@@ -53,6 +53,7 @@ export default defineConfig({
             "guide/calendar",
             "guide/today",
             "guide/account",
+            "guide/ai-assistants",
           ],
         },
       ],

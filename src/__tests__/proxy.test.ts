@@ -24,12 +24,15 @@ describe("proxy", () => {
     );
   });
 
-  test.each(["/login", "/setup"])(
-    "lets a signed-out visitor open %s",
-    (path) => {
-      expect(passesThrough(proxy(request(path)))).toBe(true);
-    },
-  );
+  test.each([
+    "/login",
+    "/setup",
+    "/api/mcp",
+    "/.well-known/oauth-protected-resource/api/mcp",
+    "/.well-known/oauth-authorization-server/api/auth",
+  ])("lets a signed-out visitor open %s", (path) => {
+    expect(passesThrough(proxy(request(path)))).toBe(true);
+  });
 
   test("redirects a signed-out page request to the login screen", () => {
     const response = proxy(request("/calendar?week=2026-10-19"));
@@ -46,6 +49,11 @@ describe("proxy", () => {
     expect(response.headers.get("location")).toBe(
       "http://localhost:3000/login",
     );
+  });
+
+  test("keeps gating paths that only start like the public ones", () => {
+    expect(proxy(request("/api/mcp/other")).status).toBe(401);
+    expect(proxy(request("/.well-known")).status).toBe(307);
   });
 
   test("answers a signed-out API request with a 401 instead", async () => {
