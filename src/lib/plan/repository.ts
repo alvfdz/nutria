@@ -154,6 +154,7 @@ async function explainMissedWrite(
  * @param mealSlotId The Goals slot to fill.
  * @param mealId The Meal to plan.
  * @param today The current day, `YYYY-MM-DD`; defaults to today.
+ * @returns The id of the new plan row.
  * @throws {PlanDayPassedError} If the day is before today.
  * @throws {PlanTargetNotFoundError} If the user owns no such meal or slot.
  */
@@ -163,7 +164,7 @@ export async function assignMeal(
   mealSlotId: string,
   mealId: string,
   today: string = todayKey(),
-): Promise<void> {
+): Promise<string> {
   assertDayOpen(keyFromDbDate(date), today);
 
   const prisma = getPrisma();
@@ -179,9 +180,12 @@ export async function assignMeal(
     where: { userId, date, mealSlotId },
   });
 
-  await prisma.planMeal.create({
+  const { id } = await prisma.planMeal.create({
     data: { userId, date, mealSlotId, mealId, sortOrder },
+    select: { id: true },
   });
+
+  return id;
 }
 
 /**

@@ -3,6 +3,12 @@ import { computeMacroBudget, type MacroBudget } from "@/lib/goals/budget";
 import type { Goals } from "@/lib/goals/types";
 import { roundMacro } from "@/lib/ingredients/format";
 import type { MealTotals } from "@/lib/meals/macros";
+import {
+  PlanDayPassedError,
+  PlannedMealNotFoundError,
+  PlannedMealNotTodayError,
+  PlanTargetNotFoundError,
+} from "@/lib/plan/errors";
 import { budgetLeft, summarizeDay, summarizeSlot } from "@/lib/plan/today";
 import type { PlannedMeal } from "@/lib/plan/types";
 import { buildDay } from "@/lib/plan/views";
@@ -146,4 +152,39 @@ export function planRangeDays(from: string, to: string): string[] {
   return Array.from({ length: rangeLength(from, to) }, (_, index) =>
     addDays(from, index),
   );
+}
+
+/**
+ * Words a plan rule's refusal for the AI assistant: what was refused, and
+ * what to do instead. Another Owner's ids read exactly like missing ones, as
+ * they do in the plan domain, so a refusal reveals nothing about them.
+ *
+ * @param error What a plan write threw.
+ * @param today The server's today, `YYYY-MM-DD`, the day the rule used.
+ * @returns The plain-language reason for a refusal by the plan's rules, or
+ * `null` for any other error, which is not the assistant's to fix.
+ */
+export function planChangeRefusal(
+  error: unknown,
+  today: string,
+): string | null {
+  if (error instanceof PlanDayPassedError) {
+    return `${error.date} has passed, so its plan is locked. Planned meals can only be added, moved or removed for today (${today}) or later.`;
+  }
+
+  if (error instanceof PlannedMealNotTodayError) {
+    return `That Planned meal is on ${error.date}. Only today's (${today}) Planned meals can be ticked or unticked as eaten.`;
+  }
+
+  if (error instanceof PlannedMealNotFoundError) {
+    return "The Owner's plan has no Planned meal with that id. Read the plan with get_day or get_plan for current plannedMealId values.";
+  }
+
+  if (error instanceof PlanTargetNotFoundError) {
+    return error.target === "meal"
+      ? "The Owner's Library has no Meal with that id. Use list_meals for current mealId values."
+      : "The Owner's Budget has no Meal Slot with that id. Use get_day for current mealSlotId values.";
+  }
+
+  return null;
 }

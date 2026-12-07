@@ -187,6 +187,90 @@ export const getPlanOutputShape = {
     ),
 };
 
+/**
+ * An id a plan-changing tool takes. Nutria's ids are UUIDs, so anything else
+ * is refused as invalid input before it reaches the plan.
+ *
+ * @param what What the id names, for its description.
+ * @returns The schema for the id.
+ */
+function id(what: string) {
+  return z.uuid({ error: `Use a ${what} id as Nutria's tools return it` });
+}
+
+/** The id of a Planned meal, as `get_day` and `get_plan` return it. */
+const plannedMealId = id("plannedMealId").describe(
+  "Id of the Planned meal, as get_day and get_plan return it",
+);
+
+/** The id of a Meal Slot, as `get_day` and `get_plan` return it. */
+const mealSlotId = id("mealSlotId").describe(
+  "Id of the Meal Slot, as get_day and get_plan return it",
+);
+
+/** A day a plan-changing tool returns, as it stands after the change. */
+const changedDay = assistantDaySchema
+  .nullable()
+  .describe(
+    "The day as it stands after the change, as get_day returns it; null when the Owner has no Budget",
+  );
+
+/** `plan_meal`'s input. */
+export const planMealInputShape = {
+  date: dateKey.describe("The day to plan on, YYYY-MM-DD; today or later"),
+  mealSlotId,
+  mealId: id("mealId").describe(
+    "Id of the Meal to plan, as list_meals returns it",
+  ),
+};
+
+/** `plan_meal`'s structured output. */
+export const planMealOutputShape = {
+  today,
+  plannedMealId: z.string().describe("Id of the new Planned meal"),
+  day: changedDay,
+};
+
+/** `move_planned_meal`'s input. */
+export const movePlannedMealInputShape = {
+  plannedMealId,
+  date: dateKey.describe("The day to move it to, YYYY-MM-DD; today or later"),
+  mealSlotId: mealSlotId.describe(
+    "Id of the Meal Slot to move it into, as get_day and get_plan return it; its current one to change only the day",
+  ),
+};
+
+/** `move_planned_meal`'s structured output. */
+export const movePlannedMealOutputShape = {
+  today,
+  plannedMealId: z.string().describe("Id of the moved Planned meal, unchanged"),
+  days: z
+    .array(assistantDaySchema)
+    .nullable()
+    .describe(
+      "The day it left and the day it landed on, in date order, as they stand after the move; one day when both are the same; null when the Owner has no Budget",
+    ),
+};
+
+/** `remove_planned_meal`'s input. */
+export const removePlannedMealInputShape = { plannedMealId };
+
+/** `remove_planned_meal`'s structured output. */
+export const removePlannedMealOutputShape = { today, day: changedDay };
+
+/** `set_eaten`'s input. */
+export const setEatenInputShape = {
+  plannedMealId,
+  eaten: z.boolean().describe("true to tick it as eaten, false to untick it"),
+};
+
+/** `set_eaten`'s structured output. */
+export const setEatenOutputShape = {
+  today,
+  plannedMealId: z.string().describe("Id of the Planned meal, unchanged"),
+  day: changedDay,
+};
+
 /** The optional search `list_meals` and `list_ingredients` take. */
 const query = z
   .string()

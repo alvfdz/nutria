@@ -212,9 +212,11 @@ describe("assignMeal", () => {
     // Two rows already in the slot — possibly two copies of the same
     // template — so the next one, duplicate or not, takes position 2.
     planMeal.count.mockResolvedValue(2);
-    planMeal.create.mockResolvedValue(dbRow());
+    planMeal.create.mockResolvedValue({ id: "plan-meal-9" });
 
-    await assignMeal(testUser.id, DATE, "meal-slot-1", "meal-1", TODAY);
+    await expect(
+      assignMeal(testUser.id, DATE, "meal-slot-1", "meal-1", TODAY),
+    ).resolves.toBe("plan-meal-9");
 
     expect(planMeal.count).toHaveBeenCalledWith({
       where: { userId: testUser.id, date: DATE, mealSlotId: "meal-slot-1" },
@@ -227,6 +229,7 @@ describe("assignMeal", () => {
         mealId: "meal-1",
         sortOrder: 2,
       },
+      select: { id: true },
     });
   });
 

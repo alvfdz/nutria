@@ -10,12 +10,26 @@ import { filterIngredients } from "@/lib/ingredients/library";
 import { listIngredients } from "@/lib/ingredients/repository";
 import { filterMeals } from "@/lib/meals/library";
 import { listMeals } from "@/lib/meals/repository";
-import { getPlansForRange } from "@/lib/plan/repository";
+import { PlannedMealNotFoundError } from "@/lib/plan/errors";
+import {
+  assignMeal,
+  getPlannedMeal,
+  getPlansForRange,
+  movePlannedMeal,
+  removePlannedMeal,
+  setPlanMealEaten,
+} from "@/lib/plan/repository";
 import packageJson from "../../../package.json";
 import { toAssistantBudget } from "./budget";
 import { toAssistantIngredient, toAssistantMeal } from "./library";
-import { planRangeDays, planRangeError, toAssistantDay } from "./plan";
 import {
+  planChangeRefusal,
+  planRangeDays,
+  planRangeError,
+  toAssistantDay,
+} from "./plan";
+import {
+  type AssistantDay,
   getBudgetOutputShape,
   getDayInputShape,
   getDayOutputShape,
@@ -26,6 +40,14 @@ import {
   listMealsInputShape,
   listMealsOutputShape,
   MAX_PLAN_RANGE_DAYS,
+  movePlannedMealInputShape,
+  movePlannedMealOutputShape,
+  planMealInputShape,
+  planMealOutputShape,
+  removePlannedMealInputShape,
+  removePlannedMealOutputShape,
+  setEatenInputShape,
+  setEatenOutputShape,
 } from "./schema";
 
 /** What AI assistants are told about Nutria when they connect. */
@@ -38,7 +60,12 @@ const INSTRUCTIONS =
   "meal counts as eaten only once the Owner ticks it. Today is the date on " +
   "Nutria's server, which every tool reports. Nutria recommends no targets: " +
   "report the Owner's own numbers, and suggest they set a Budget on the " +
-  "Goals page when there is none.";
+  "Goals page when there is none. The plan follows the same rules as " +
+  "Nutria's screens: Planned meals can be added, moved and removed only " +
+  "for today or later, and only today's can be ticked or unticked. There " +
+  "is no swap tool: to swap a Planned meal, as when the Owner ate " +
+  "something else, call remove_planned_meal and then plan_meal. Confirm " +
+  "with the Owner before removing a Planned meal.";
 
 /** What a plan tool says when the Owner has no Budget, so no Meal Slots. */
 const NO_BUDGET_TEXT =
@@ -52,6 +79,21 @@ const READ_ONLY = {
   idempotentHint: true,
   openWorldHint: false,
 } as const;
+
+/**
+ * The annotations every plan-changing tool starts from: it writes only to
+ * the Owner's own plan, in Nutria.
+ */
+const PLAN_WRITE = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  openWorldHint: false,
+} as const;
+
+/** What a plan-changing tool says when it fails for a reason not its own. */
+const UNEXPECTED_ERROR_TEXT =
+  "Nutria could not change the plan just now. Nothing was changed by this " +
+  "call unless get_day shows otherwise; try again in a moment.";
 
 /**
  * A successful tool result: the structured output, with its JSON as the text
@@ -79,12 +121,66 @@ function toolError(text: string): CallToolResult {
 }
 
 /**
+ * Reads days of the Owner's plan as they stand now, for a plan-changing tool
+ * to return after its change.
+ *
+ * @param ownerId The Owner.
+ * @param dates The days to read, `YYYY-MM-DD`, in date order.
+ * @param today The server's today, `YYYY-MM-DD`.
+ * @returns The days in the order given, or `null` when the Owner has no
+ * Budget, so no Meal Slots to shape them by.
+ */
+async function readDays(
+  ownerId: string,
+  dates: string[],
+  today: string,
+): Promise<AssistantDay[] | null> {
+  const goals = await getGoals(ownerId);
+
+  if (!goals) return null;
+
+  const plans = await getPlansForRange(
+    ownerId,
+    dbDateFromKey(dates[0]),
+    dbDateFromKey(dates[dates.length - 1]),
+  );
+
+  return dates.map((date) => toAssistantDay(goals, plans, date, today));
+}
+
+/**
+ * Runs a plan change, turning a refusal by the plan's rules into a tool
+ * error that says why, and any other failure into a tool error that reveals
+ * nothing of it. The failure itself is logged for the self-hoster.
+ *
+ * @param today The server's today, `YYYY-MM-DD`, the day the rules use.
+ * @param change The change, returning the tool's result.
+ * @returns The change's result, or the tool error.
+ */
+async function changePlan(
+  today: string,
+  change: () => Promise<CallToolResult>,
+): Promise<CallToolResult> {
+  try {
+    return await change();
+  } catch (error) {
+    const refusal = planChangeRefusal(error, today);
+
+    if (refusal) return toolError(refusal);
+
+    console.error("An AI assistant could not change the plan", error);
+
+    return toolError(UNEXPECTED_ERROR_TEXT);
+  }
+}
+
+/**
  * Builds the MCP server for one request, acting for one Owner. The endpoint
  * is stateless, so each request gets a fresh server; the Owner's id comes
  * from the request's access token and is closed over by every tool, which
  * scopes its reads and writes by it. No tool takes an Owner from its input.
  *
- * Tools, all read-only:
+ * Read-only tools:
  * - `get_budget`: the Budget and Meal Slots, with each slot's targets;
  * - `get_day`: one day's Planned meals per Meal Slot, with what is left of
  *   the day's and each slot's budget, as the Today page computes it;
@@ -92,6 +188,18 @@ function toolError(text: string): CallToolResult {
  *   {@link MAX_PLAN_RANGE_DAYS} days;
  * - `list_meals`: the Meals, with their Ingredients, grams and macros;
  * - `list_ingredients`: the Ingredients, with their macros per 100 g.
+ *
+ * Plan-changing tools, each through the plan domain's guarded writes, so
+ * under the same date rules as the screens; each returns the days it
+ * changed as they now stand:
+ * - `plan_meal`: plans a Meal into a Meal Slot on today or a later day;
+ * - `move_planned_meal`: moves a Planned meal to another day or Meal Slot,
+ *   both today or later;
+ * - `remove_planned_meal`: removes a Planned meal of today or a later day,
+ *   annotated as destructive so clients ask the Owner first;
+ * - `set_eaten`: ticks or unticks one of today's Planned meals.
+ *
+ * A swap is a removal followed by a new Planned meal; there is no swap tool.
  *
  * @param ownerId UUID of the Owner the access token was issued to.
  * @returns A server with every tool registered, not yet connected.
@@ -262,6 +370,152 @@ export function createMcpServer(ownerId: string): McpServer {
           ? `No Ingredients in the Owner's Library match "${query}".`
           : "No Ingredients in the Owner's Library yet.",
       );
+    },
+  );
+
+  server.registerTool(
+    "plan_meal",
+    {
+      title: "Plan a Meal",
+      description:
+        "Plans one of the Owner's Meals into a Meal Slot on a day, after any " +
+        "Planned meals already there. The day must be today or later. Find " +
+        "the `mealId` with list_meals and the `mealSlotId` with get_day or " +
+        "get_plan. Planning the same Meal twice plans two copies. Returns " +
+        "the new Planned meal's id and the day as it now stands.",
+      inputSchema: planMealInputShape,
+      outputSchema: planMealOutputShape,
+      annotations: {
+        title: "Plan a Meal",
+        ...PLAN_WRITE,
+        idempotentHint: false,
+      },
+    },
+    async ({ date, mealSlotId, mealId }) => {
+      const today = todayKey();
+
+      return changePlan(today, async () => {
+        const plannedMealId = await assignMeal(
+          ownerId,
+          dbDateFromKey(date),
+          mealSlotId,
+          mealId,
+          today,
+        );
+        const days = await readDays(ownerId, [date], today);
+
+        return ok({ today, plannedMealId, day: days?.[0] ?? null });
+      });
+    },
+  );
+
+  server.registerTool(
+    "move_planned_meal",
+    {
+      title: "Move a Planned meal",
+      description:
+        "Moves one of the Owner's Planned meals to another day, another " +
+        "Meal Slot, or both, after any Planned meals already there. The day " +
+        "it leaves and the day it lands on must both be today or later. A " +
+        "Planned meal moved off today is unticked. Returns both days as " +
+        "they now stand.",
+      inputSchema: movePlannedMealInputShape,
+      outputSchema: movePlannedMealOutputShape,
+      annotations: {
+        title: "Move a Planned meal",
+        ...PLAN_WRITE,
+        idempotentHint: true,
+      },
+    },
+    async ({ plannedMealId, date, mealSlotId }) => {
+      const today = todayKey();
+
+      return changePlan(today, async () => {
+        const plan = await getPlannedMeal(ownerId, plannedMealId);
+
+        if (!plan) throw new PlannedMealNotFoundError(plannedMealId);
+
+        const from = plan.date;
+        await movePlannedMeal(
+          ownerId,
+          plannedMealId,
+          dbDateFromKey(date),
+          mealSlotId,
+          today,
+        );
+        const dates = [...new Set([from, date])].sort();
+
+        return ok({
+          today,
+          plannedMealId,
+          days: await readDays(ownerId, dates, today),
+        });
+      });
+    },
+  );
+
+  server.registerTool(
+    "remove_planned_meal",
+    {
+      title: "Remove a Planned meal",
+      description:
+        "Removes one of the Owner's Planned meals from the plan, ticked or " +
+        "not. Its day must be today or later. The Meal stays in the " +
+        "Library. Ask the Owner before removing. To swap a Planned meal, " +
+        "remove it and then plan the other Meal with plan_meal. Returns " +
+        "the day as it now stands.",
+      inputSchema: removePlannedMealInputShape,
+      outputSchema: removePlannedMealOutputShape,
+      annotations: {
+        title: "Remove a Planned meal",
+        ...PLAN_WRITE,
+        destructiveHint: true,
+        idempotentHint: true,
+      },
+    },
+    async ({ plannedMealId }) => {
+      const today = todayKey();
+
+      return changePlan(today, async () => {
+        const plan = await getPlannedMeal(ownerId, plannedMealId);
+
+        if (!plan) throw new PlannedMealNotFoundError(plannedMealId);
+
+        await removePlannedMeal(ownerId, plannedMealId, today);
+        const days = await readDays(ownerId, [plan.date], today);
+
+        return ok({ today, day: days?.[0] ?? null });
+      });
+    },
+  );
+
+  server.registerTool(
+    "set_eaten",
+    {
+      title: "Tick or untick a Planned meal",
+      description:
+        "Ticks one of today's Planned meals as eaten, or unticks it. Only " +
+        "ticked Planned meals count against the Budget as eaten. Only " +
+        "today's Planned meals can be ticked or unticked: plan or move one " +
+        "onto today first if the Owner ate it today. Returns today as it " +
+        "now stands.",
+      inputSchema: setEatenInputShape,
+      outputSchema: setEatenOutputShape,
+      annotations: {
+        title: "Tick or untick a Planned meal",
+        ...PLAN_WRITE,
+        idempotentHint: true,
+      },
+    },
+    async ({ plannedMealId, eaten }) => {
+      const today = todayKey();
+
+      return changePlan(today, async () => {
+        await setPlanMealEaten(ownerId, plannedMealId, eaten, today);
+        const days = await readDays(ownerId, [today], today);
+
+        return ok({ today, plannedMealId, day: days?.[0] ?? null });
+      });
     },
   );
 

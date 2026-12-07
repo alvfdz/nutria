@@ -80,7 +80,7 @@ Open `BETTER_AUTH_URL` (by default [http://localhost:3000](http://localhost:3000
 ## What runs where
 
 - The **app** container applies any pending database migrations every time it starts, then serves Nutria.
-- The app also serves an **MCP endpoint** at `/api/mcp`, on by default, so AI assistants you approve can read your data; see [Connect an AI assistant](/nutria/guide/ai-assistants/). Its address comes from `BETTER_AUTH_URL`, and assistants that run in the cloud need it on a public HTTPS address.
+- The app also serves an **MCP endpoint** at `/api/mcp`, on by default, so AI assistants you approve can read your data and change your plan; see [Connect an AI assistant](/nutria/guide/ai-assistants/). Its address comes from `BETTER_AUTH_URL`, and assistants that run in the cloud need it on a public HTTPS address.
 - The **database** publishes no port: only the app can reach it, inside the compose network. Its data lives in a named volume and survives restarts and rebuilds.
 - Every response carries standard security headers and a strict Content Security Policy.
 
