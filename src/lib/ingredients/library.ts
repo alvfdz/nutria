@@ -16,6 +16,88 @@ export type IngredientUsage = Record<string, string[]>;
 /** How many meals {@link formatMealList} names before summarizing the rest. */
 const MAX_NAMED_MEALS = 3;
 
+/** Most Ingredients {@link findSimilarIngredients} returns. */
+const MAX_SIMILAR_INGREDIENTS = 10;
+
+/** Shortest word that can make two names similar. */
+const MIN_SIMILAR_WORD_LENGTH = 3;
+
+/** Words too common in food names to make two of them similar. */
+const FILLER_WORDS = new Set([
+  "and",
+  "the",
+  "with",
+  "without",
+  "for",
+  "from",
+  "raw",
+  "cooked",
+]);
+
+/**
+ * Reads the part of a name that says what the food is: normalized for
+ * search, without a brand in parentheses.
+ *
+ * @param name An Ingredient's name.
+ * @returns The normalized name, brand left out.
+ */
+function baseName(name: string): string {
+  return normalizeSearchText(name.replace(/\([^)]*\)/g, " "));
+}
+
+/**
+ * Splits a base name into the words that can make two names similar, with a
+ * trailing plural `s` dropped so `eggs` meets `egg`.
+ *
+ * @param base A name as {@link baseName} returns it.
+ * @returns The significant words.
+ */
+function significantWords(base: string): Set<string> {
+  return new Set(
+    base
+      .split(/[^\p{L}\p{N}]+/u)
+      .map((word) => (word.length > 3 ? word.replace(/s$/, "") : word))
+      .filter(
+        (word) =>
+          word.length >= MIN_SIMILAR_WORD_LENGTH && !FILLER_WORDS.has(word),
+      ),
+  );
+}
+
+/**
+ * Finds the Ingredients whose name looks like a given one, so a new
+ * Ingredient can be checked for a duplicate: one name contains the other, or
+ * they share a significant word. Case, accents, a brand in parentheses, short
+ * words and filler words such as "raw" are ignored.
+ *
+ * @param name The name to compare with.
+ * @param ingredients The library, in display order.
+ * @param excludeId An Ingredient to leave out, such as the one just saved.
+ * @returns At most ten similar Ingredients, in their original order.
+ */
+export function findSimilarIngredients(
+  name: string,
+  ingredients: Ingredient[],
+  excludeId?: string,
+): Ingredient[] {
+  const base = baseName(name);
+  if (!base) return [];
+
+  const words = significantWords(base);
+
+  return ingredients
+    .filter((ingredient) => {
+      if (ingredient.id === excludeId) return false;
+
+      const other = baseName(ingredient.name);
+      if (!other) return false;
+      if (other.includes(base) || base.includes(other)) return true;
+
+      return [...significantWords(other)].some((word) => words.has(word));
+    })
+    .slice(0, MAX_SIMILAR_INGREDIENTS);
+}
+
 /**
  * Keeps the ingredients whose name contains the query.
  *

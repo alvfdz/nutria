@@ -1,3 +1,5 @@
+import type { z } from "zod";
+
 import { roundMacro } from "@/lib/ingredients/format";
 import type { Ingredient } from "@/lib/ingredients/types";
 import { computeMealTotals, sumMealItems } from "@/lib/meals/macros";
@@ -46,4 +48,22 @@ export function toAssistantMeal(meal: Meal): AssistantMeal {
       ...macroFigures(sumMealItems([item]), roundMacro),
     })),
   };
+}
+
+/**
+ * Turns validation issues into one plain sentence for an AI assistant. An
+ * issue with a Meal's Ingredient is prefixed with its position, counted from
+ * 1, so the assistant knows which one to fix.
+ *
+ * @param issues The issues from the domain schema, in order.
+ * @returns The messages, without repeats, joined with semicolons.
+ */
+export function describeIssues(issues: readonly z.core.$ZodIssue[]): string {
+  const messages = issues.map(({ path, message }) =>
+    path[0] === "items" && typeof path[1] === "number"
+      ? `Ingredient ${path[1] + 1}: ${message}`
+      : message,
+  );
+
+  return [...new Set(messages)].join("; ");
 }

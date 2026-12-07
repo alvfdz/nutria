@@ -84,7 +84,11 @@ with OAuth tokens Nutria issues itself
   `src/app/(auth)/consent/` the consent screen.
 - `src/app/api/mcp/route.ts` checks the token and hands the request to
   `src/lib/ai-assistants/`, where the tools live. Each tool gets the owner's
-  id from the token, never from its input.
+  id from the token, never from its input. Write tools validate with the same
+  domain schemas as the forms, and none deletes from the Library.
+- `search_foods` and the app's `/api/foodfacts/search` both call
+  `src/lib/foodfacts/search.ts`, so they share one cache and one per-owner
+  rate limit.
 
 The MCP URL and the token audience come from `BETTER_AUTH_URL`, so in
 development the endpoint is `http://localhost:3000/api/mcp`. To try it, add
