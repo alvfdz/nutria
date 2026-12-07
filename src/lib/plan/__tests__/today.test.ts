@@ -2,13 +2,16 @@ import { describe, expect, test } from "vitest";
 
 import {
   budgetBarGeometry,
+  budgetLeft,
   summarizeDay,
+  summarizeSlot,
   withMealEaten,
 } from "@/lib/plan/today";
 import type { PlannedMealView } from "@/lib/plan/types";
 import {
   macroBudgetDefaults,
   makeDayColumn,
+  slotBudgetDefaults,
   makePlannedMealView,
   makeSlotView,
 } from "@test/factories";
@@ -93,6 +96,76 @@ describe("summarizeDay", () => {
     expect(summarizeDay(day()).targetCalories).toBe(
       macroBudgetDefaults.calories,
     );
+  });
+});
+
+describe("budgetLeft", () => {
+  test("takes what was eaten off each target", () => {
+    expect(
+      budgetLeft(macroBudgetDefaults, {
+        calories: 500,
+        protein: 50,
+        carbs: 60,
+        fat: 10,
+      }),
+    ).toEqual({ calories: 1700, protein: 106, carbs: 140, fat: 60 });
+  });
+
+  test("goes negative once over a target", () => {
+    expect(
+      budgetLeft(macroBudgetDefaults, {
+        calories: 2300,
+        protein: 0,
+        carbs: 0,
+        fat: 0,
+      }).calories,
+    ).toBe(-100);
+  });
+
+  test("treats no budget as zero targets", () => {
+    expect(
+      budgetLeft(null, { calories: 100, protein: 10, carbs: 0, fat: 0 }),
+    ).toEqual({ calories: -100, protein: -10, carbs: 0, fat: 0 });
+  });
+});
+
+describe("summarizeSlot", () => {
+  test("splits the slot's meals by tick and takes only the eaten off its target", () => {
+    const summary = summarizeSlot(
+      makeSlotView({ meals: [meal("a", 200, true), meal("b", 300)] }),
+    );
+
+    expect(summary.eaten).toMatchObject({ calories: 200, protein: 20 });
+    expect(summary.stillPlanned).toMatchObject({ calories: 300, protein: 30 });
+    expect(summary.left).toEqual({
+      calories: slotBudgetDefaults.calories - 200,
+      protein: slotBudgetDefaults.proteinGrams - 20,
+      carbs: slotBudgetDefaults.carbsGrams,
+      fat: slotBudgetDefaults.fatGrams,
+    });
+  });
+
+  test("leaves the whole target for an empty slot", () => {
+    const summary = summarizeSlot(makeSlotView());
+
+    expect(summary.eaten.calories).toBe(0);
+    expect(summary.stillPlanned.calories).toBe(0);
+    expect(summary.left.calories).toBe(slotBudgetDefaults.calories);
+  });
+
+  test("agrees with the day's summary on what was eaten", () => {
+    const column = makeDayColumn({
+      slots: [
+        makeSlotView({ id: "s1", meals: [meal("a", 100, true)] }),
+        makeSlotView({ id: "s2", meals: [meal("b", 250, true), meal("c", 9)] }),
+      ],
+    });
+
+    const slotsEaten = column.slots
+      .map((slot) => summarizeSlot(slot).eaten.calories)
+      .reduce((sum, calories) => sum + calories, 0);
+
+    expect(slotsEaten).toBe(summarizeDay(column).eaten.calories);
   });
 });
 

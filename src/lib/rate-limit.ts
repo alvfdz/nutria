@@ -8,7 +8,11 @@ export interface RateLimiterOptions {
    * can take is bounded whatever keys it is fed.
    */
   maxKeys: number;
-  /** Clock, in ms since the epoch. Injectable for tests. */
+  /**
+   * Clock, in ms since the epoch. Injectable for tests. The default reads
+   * `Date.now()` on every call rather than capturing it, so a limiter built
+   * at module load still follows a test's faked clock.
+   */
   now?: () => number;
 }
 
@@ -42,7 +46,11 @@ export class RateLimiter {
    * @throws {RangeError} If `perMinute` is not positive or `maxKeys` is not a
    * positive integer.
    */
-  constructor({ perMinute, maxKeys, now = Date.now }: RateLimiterOptions) {
+  constructor({
+    perMinute,
+    maxKeys,
+    now = () => Date.now(),
+  }: RateLimiterOptions) {
     if (!(perMinute > 0)) throw new RangeError("perMinute must be positive.");
     if (!Number.isInteger(maxKeys) || maxKeys < 1) {
       throw new RangeError("maxKeys must be a positive integer.");

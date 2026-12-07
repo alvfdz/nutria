@@ -5,9 +5,21 @@ sidebar:
   order: 8
 ---
 
-Nutria has an [MCP](https://modelcontextprotocol.io) endpoint, so an AI assistant that supports MCP can read your data and answer questions such as "what's my budget?". Nutria runs no AI itself: you bring your own assistant.
+Nutria has an [MCP](https://modelcontextprotocol.io) endpoint, so an AI assistant that supports MCP can read your data and answer questions such as "what do I still need to eat today?" or "what's on my plan this week?". Nutria runs no AI itself: you bring your own assistant.
 
-Today an assistant can **read your Budget and Meal Slots**: your daily calorie target, its protein/carbs/fat split, and each Meal Slot's share and targets.
+## What an assistant can read
+
+A connected assistant can read, but not yet change:
+
+- **Your Budget**: your daily calorie target, its protein/carbs/fat split, and each Meal Slot's share and targets.
+- **Any day of your plan**: the Planned meals in each Meal Slot, which ones you've ticked as eaten, and what's left of the day's and each Meal Slot's budget, counted two ways:
+  - **after what you've eaten**: only meals you've ticked count, as in the kcal left on the [Today](/nutria/guide/today/) page;
+  - **after everything planned**: every Planned meal counts, ticked or not, so it's the room left for more food.
+- **Your plan over a range of days**, up to 31 days at a time, such as a week.
+- **Your Meals**, with their Ingredients, grams and macros. It can search them by name or by Ingredient.
+- **Your Ingredients**, with their macros per 100 g. It can search them by name.
+
+"Today" is the date on the computer that runs Nutria, the same as in the app, even when your assistant is somewhere else in the world.
 
 :::caution[Your data goes to the assistant's provider]
 Whatever a connected assistant reads from Nutria is sent to the company that runs it, under that company's terms. Connect only assistants you're happy to share your nutrition data with.

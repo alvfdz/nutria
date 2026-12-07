@@ -20,7 +20,7 @@ export const SUPPORTED_SCOPES = [NUTRIA_SCOPE, OFFLINE_ACCESS_SCOPE] as const;
  * shows the Owner.
  */
 export const SCOPE_ABILITIES: Readonly<Record<string, string>> = {
-  [NUTRIA_SCOPE]: "Read your Budget and Meal Slots",
+  [NUTRIA_SCOPE]: "Read your Budget, Library and plan",
   [OFFLINE_ACCESS_SCOPE]:
     "Stay connected without asking you to sign in again, until it goes unused for 90 days",
 };
