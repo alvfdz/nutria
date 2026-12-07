@@ -4,8 +4,9 @@
  * - `missing`: no `Authorization` header, or one with another scheme;
  * - `malformed`: a Bearer header with no token or a token that cannot be one;
  * - `unknown`: a token Nutria never issued, or one deleted since;
- * - `expired`: past its expiry, or issued in a browser session that ended;
- * - `revoked`: revoked, or its Connected app disabled;
+ * - `expired`: past its expiry;
+ * - `revoked`: revoked (by the Owner, a password change, or signing out of
+ *   the browser session it was issued in), or its Connected app disabled;
  * - `insufficient`: valid, but not for the MCP endpoint or without its scope.
  */
 export type InvalidAccessTokenReason =

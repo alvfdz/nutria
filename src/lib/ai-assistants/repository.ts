@@ -11,11 +11,14 @@ import type { AccessGrant, ConnectedApp, ConsentClient } from "./types";
  * Resolves an access token presented to the MCP endpoint to the grant behind
  * it. The token is looked up by its hash in the rows Better Auth's OAuth
  * provider issued, and checked the way the provider's own introspection
- * checks it: not expired, not revoked, its client not disabled. It does not
- * depend on the browser session it was approved in: signing out, or that
- * session expiring, leaves a Connected app connected. On top of that it must
- * carry the {@link NUTRIA_SCOPE} scope and, when it names its
+ * checks it: not expired, not revoked, its client not disabled. On top of
+ * that it must carry the {@link NUTRIA_SCOPE} scope and, when it names its
  * audience, be meant for the MCP endpoint.
+ *
+ * The browser session the token was approved in isn't checked here, but
+ * signing out still reaches it: Better Auth's provider revokes that
+ * session's access tokens, and the assistant carries on only with a refresh
+ * token, which survives sign-out when it was granted `offline_access`.
  *
  * Tokens are issued per Owner, so this is the lookup every MCP request's
  * Owner id comes from.
@@ -57,16 +60,23 @@ export async function findAccessGrant(
  * to no Owner (they register themselves before anyone signs in), so the
  * lookup is by `client_id` alone; it returns names and links only.
  *
+ * A disabled client counts as missing: the provider refuses to authorize
+ * it, so offering Allow would only end in an error.
+ *
  * @param clientId The `client_id` of the authorization request.
- * @returns The client, or `null` when no client has that id.
+ * @returns The client, or `null` when no client has that id or it is
+ * disabled.
  */
 export async function getConsentClient(
   clientId: string,
 ): Promise<ConsentClient | null> {
-  return getPrisma().oauthClient.findUnique({
+  const client = await getPrisma().oauthClient.findUnique({
     where: { clientId },
-    select: { clientId: true, name: true, uri: true },
+    select: { clientId: true, name: true, uri: true, disabled: true },
   });
+  if (!client || client.disabled) return null;
+
+  return { clientId: client.clientId, name: client.name, uri: client.uri };
 }
 
 /**

@@ -83,9 +83,11 @@ model Session {
   userId    String   @db.Uuid
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  /// OAuth tokens issued while this session was signed in. They outlive it
-  /// when granted `offline_access`, so deleting the session only clears the
-  /// link.
+  /// OAuth tokens issued while this session was signed in. Deleting the
+  /// session (signing out) clears the link, and Better Auth's provider
+  /// revokes its access tokens and any refresh token without
+  /// `offline_access`; a refresh token with it survives, so the AI assistant
+  /// stays connected.
   oauthAccessTokens  OauthAccessToken[]
   oauthRefreshTokens OauthRefreshToken[]
 

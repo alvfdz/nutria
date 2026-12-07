@@ -195,13 +195,42 @@ describe("getConsentClient", () => {
       name: "Claude",
       uri: "https://claude.ai",
     };
-    prisma.oauthClient.findUnique.mockResolvedValue(client);
+    prisma.oauthClient.findUnique.mockResolvedValue({
+      ...client,
+      disabled: false,
+    });
 
     await expect(getConsentClient("client-1")).resolves.toEqual(client);
     expect(prisma.oauthClient.findUnique).toHaveBeenCalledWith({
       where: { clientId: "client-1" },
-      select: { clientId: true, name: true, uri: true },
+      select: { clientId: true, name: true, uri: true, disabled: true },
     });
+  });
+
+  test("treats a client whose disabled flag is unset as enabled", async () => {
+    prisma.oauthClient.findUnique.mockResolvedValue({
+      clientId: "client-1",
+      name: "Claude",
+      uri: null,
+      disabled: null,
+    });
+
+    await expect(getConsentClient("client-1")).resolves.toEqual({
+      clientId: "client-1",
+      name: "Claude",
+      uri: null,
+    });
+  });
+
+  test("returns null for a disabled client, which could not connect anyway", async () => {
+    prisma.oauthClient.findUnique.mockResolvedValue({
+      clientId: "client-1",
+      name: "Claude",
+      uri: null,
+      disabled: true,
+    });
+
+    await expect(getConsentClient("client-1")).resolves.toBeNull();
   });
 
   test("returns null for an unknown client", async () => {
