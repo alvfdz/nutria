@@ -32,3 +32,25 @@ export class InvalidAccessTokenError extends Error {
     this.reason = reason;
   }
 }
+
+/**
+ * Raised when the Owner revokes a Connected app they never approved: no such
+ * client, another Owner's, or one already revoked. All three look the same,
+ * so revoking can't be used to learn which clients exist.
+ *
+ * Lives in its own module for the same reason as
+ * {@link InvalidAccessTokenError}.
+ */
+export class ConnectedAppNotFoundError extends Error {
+  /** The `client_id` that was asked for. */
+  readonly clientId: string;
+
+  /**
+   * @param clientId The `client_id` that was asked for.
+   */
+  constructor(clientId: string) {
+    super(`No Connected app ${clientId}`);
+    this.name = "ConnectedAppNotFoundError";
+    this.clientId = clientId;
+  }
+}

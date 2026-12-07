@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   formatLongDate,
+  formatShortDate,
   addDays,
   addWeeks,
   clampWeekToCurrent,
@@ -197,6 +198,13 @@ describe("clampWeekToCurrent", () => {
 
   test("leaves a future week alone", () => {
     expect(clampWeekToCurrent("2030-01-07")).toBe("2030-01-07");
+  });
+});
+
+describe("formatShortDate", () => {
+  test("gives the day, short month and year", () => {
+    expect(formatShortDate("2026-12-07")).toBe("7 Dec 2026");
+    expect(formatShortDate("2027-01-31")).toBe("31 Jan 2027");
   });
 });
 

@@ -3,9 +3,15 @@ import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
+import {
+  deleteUnconsentedClients,
+  revokeAllConnectedApps,
+  revokeUnconsentedGrant,
+} from "@/lib/ai-assistants/repository";
 import { hashToken } from "@/lib/ai-assistants/tokens";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
+  afterAuthEndpoint,
   allowOnlyFirstUser,
   getAuth,
   REFRESH_TOKEN_TTL_SECONDS,
@@ -29,7 +35,28 @@ vi.mock("@better-auth/oauth-provider", () => ({
   oauthProvider: vi.fn(() => "oauth-provider"),
 }));
 
+vi.mock("@/lib/ai-assistants/repository", () => ({
+  deleteUnconsentedClients: vi.fn(),
+  revokeAllConnectedApps: vi.fn(),
+  revokeUnconsentedGrant: vi.fn(),
+}));
+// Hands the hook back as is, so the suite can check which one is wired.
+vi.mock("better-auth/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("better-auth/api")>()),
+  createAuthMiddleware: vi.fn((handler: unknown) => handler),
+}));
+
 const prisma = { user: { count: vi.fn() } };
+
+/**
+ * Builds the context Better Auth hands an after hook.
+ *
+ * @param path The endpoint that ran.
+ * @param returned What it returned.
+ */
+function afterContext(path: string, returned: unknown) {
+  return { path, context: { returned } } as never;
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -87,6 +114,13 @@ describe("getAuth", () => {
     expect(options.databaseHooks?.user?.create?.before).toBe(
       allowOnlyFirstUser,
     );
+  });
+
+  test("runs the after-endpoint hook on every request", () => {
+    getAuth();
+
+    const options = vi.mocked(betterAuth).mock.calls[0][0];
+    expect(options.hooks?.after).toBe(afterAuthEndpoint);
   });
 
   test("keys sign-in rate limiting by the entrypoint's client header", () => {
@@ -174,5 +208,103 @@ describe("OAuth provider", () => {
       ],
       enforcePerClientResources: false,
     });
+  });
+});
+
+describe("afterAuthEndpoint", () => {
+  test("revokes every Connected app once the password has changed", async () => {
+    await afterAuthEndpoint(
+      afterContext("/change-password", {
+        token: null,
+        user: { id: "user-1" },
+      }),
+    );
+
+    expect(revokeAllConnectedApps).toHaveBeenCalledWith("user-1");
+  });
+
+  test("leaves Connected apps alone when the password change failed", async () => {
+    await afterAuthEndpoint(
+      afterContext(
+        "/change-password",
+        new APIError("BAD_REQUEST", { code: "INVALID_PASSWORD" }),
+      ),
+    );
+
+    expect(revokeAllConnectedApps).not.toHaveBeenCalled();
+  });
+
+  test("ignores a password change that names no user", async () => {
+    await afterAuthEndpoint(afterContext("/change-password", null));
+
+    expect(revokeAllConnectedApps).not.toHaveBeenCalled();
+  });
+
+  test("cleans up abandoned registrations when a client registers", async () => {
+    await afterAuthEndpoint(
+      afterContext("/oauth2/register", { client_id: "new" }),
+    );
+
+    expect(deleteUnconsentedClients).toHaveBeenCalledTimes(1);
+  });
+
+  test("still answers the registration if the cleanup fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(deleteUnconsentedClients).mockRejectedValue(new Error("down"));
+
+    await expect(
+      afterAuthEndpoint(afterContext("/oauth2/register", { client_id: "new" })),
+    ).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  test("skips the cleanup when the registration was refused", async () => {
+    await afterAuthEndpoint(
+      afterContext("/oauth2/register", new APIError("TOO_MANY_REQUESTS")),
+    );
+
+    expect(deleteUnconsentedClients).not.toHaveBeenCalled();
+  });
+
+  test("lets tokens through while the Owner still consents", async () => {
+    vi.mocked(revokeUnconsentedGrant).mockResolvedValue(false);
+
+    await expect(
+      afterAuthEndpoint(
+        afterContext("/oauth2/token", { access_token: "issued" }),
+      ),
+    ).resolves.toBeUndefined();
+    expect(revokeUnconsentedGrant).toHaveBeenCalledWith("issued");
+  });
+
+  test("refuses tokens issued after the Connected app was revoked", async () => {
+    vi.mocked(revokeUnconsentedGrant).mockResolvedValue(true);
+
+    const error = await afterAuthEndpoint(
+      afterContext("/oauth2/token", { access_token: "issued" }),
+    ).catch((caught) => caught);
+
+    expect(error).toBeInstanceOf(APIError);
+    expect(error.status).toBe("BAD_REQUEST");
+    expect(error.body).toMatchObject({ error: "invalid_grant" });
+  });
+
+  test("skips the check when no token was issued", async () => {
+    await afterAuthEndpoint(
+      afterContext("/oauth2/token", new APIError("BAD_REQUEST")),
+    );
+    await afterAuthEndpoint(afterContext("/oauth2/token", { error: "x" }));
+
+    expect(revokeUnconsentedGrant).not.toHaveBeenCalled();
+  });
+
+  test("does nothing after other endpoints", async () => {
+    await afterAuthEndpoint(
+      afterContext("/sign-in/email", { user: { id: "user-1" } }),
+    );
+
+    expect(revokeAllConnectedApps).not.toHaveBeenCalled();
+    expect(deleteUnconsentedClients).not.toHaveBeenCalled();
   });
 });

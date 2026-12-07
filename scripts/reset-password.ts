@@ -84,13 +84,10 @@ async function main(): Promise<void> {
   await client.connect();
 
   try {
-    const { email, revokedSessions } = await resetPassword(
-      client,
-      password,
-      process.argv[2],
-    );
+    const { email, revokedSessions, revokedConnectedApps } =
+      await resetPassword(client, password, process.argv[2]);
     console.log(
-      `Password reset for ${email}. Ended ${revokedSessions} session(s); sign in with the new password.`,
+      `Password reset for ${email}. Ended ${revokedSessions} session(s) and revoked ${revokedConnectedApps} Connected app(s); sign in with the new password.`,
     );
   } finally {
     await client.end();

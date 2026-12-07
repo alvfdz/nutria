@@ -24,7 +24,8 @@ type ChangePasswordField =
  * Form on the account screen that changes the signed-in user's password. The
  * current password is required, and on success every other session is ended
  * so a forgotten or stolen sign-in elsewhere stops working; this browser
- * stays signed in. A wrong current password is reported on its own field.
+ * stays signed in. The server also revokes every Connected app then (see
+ * `afterAuthEndpoint`). A wrong current password is reported on its own field.
  */
 export function ChangePasswordForm() {
   const [fieldErrors, setFieldErrors] = useState<
@@ -86,7 +87,8 @@ export function ChangePasswordForm() {
     setPending(false);
     toast.add({
       type: "success",
-      title: "Password changed. Other devices were signed out.",
+      title:
+        "Password changed. Other devices were signed out and connected apps revoked.",
     });
   }
 
