@@ -125,6 +125,26 @@ function toolError(text: string): CallToolResult {
 }
 
 /**
+ * Says which of a Meal's Ingredients aren't in the Owner's Library. Another
+ * Owner's Ingredient reads the same as one that doesn't exist.
+ *
+ * @param ids The ids not found; empty when the repository refused one
+ * without saying which.
+ * @returns The tool error's text, with what to do instead.
+ */
+function ingredientsNotFound(ids: string[]): string {
+  const which =
+    ids.length === 0
+      ? "one of its Ingredients was"
+      : `${ids.map((id) => `Ingredient ${id}`).join(", ")} ${ids.length === 1 ? "was" : "were"}`;
+
+  return (
+    `The Meal wasn't created: ${which} not found in the Owner's Library. ` +
+    "Use list_ingredients for the ids, or save_ingredient to add one."
+  );
+}
+
+/**
  * Builds the MCP server for one request, acting for one Owner. The endpoint
  * is stateless, so each request gets a fresh server; the Owner's id comes
  * from the request's access token and is closed over by every tool, which
@@ -506,15 +526,7 @@ export function createMcpServer(ownerId: string): McpServer {
         ),
       ];
 
-      if (unknown.length > 0) {
-        return toolError(
-          `The Meal wasn't created: ${unknown
-            .map((id) => `Ingredient ${id}`)
-            .join(", ")} ${unknown.length === 1 ? "was" : "were"} not ` +
-            "found in the Owner's Library. Use list_ingredients for the " +
-            "ids, or save_ingredient to add one.",
-        );
-      }
+      if (unknown.length > 0) return toolError(ingredientsNotFound(unknown));
 
       const parsed = mealSchema.safeParse({ name, items: ingredients });
 
@@ -530,10 +542,7 @@ export function createMcpServer(ownerId: string): McpServer {
         });
       } catch (error) {
         if (error instanceof UnknownIngredientError) {
-          return toolError(
-            "The Meal wasn't created: one of its Ingredients was not found " +
-              "in the Owner's Library. Check the ids with list_ingredients.",
-          );
+          return toolError(ingredientsNotFound([]));
         }
 
         console.error("Could not create an assistant's Meal", error);

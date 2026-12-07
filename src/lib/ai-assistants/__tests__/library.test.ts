@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest";
+import type { z } from "zod";
 
 import {
+  describeIssues,
   toAssistantIngredient,
   toAssistantMeal,
 } from "@/lib/ai-assistants/library";
@@ -8,6 +10,7 @@ import {
   assistantIngredientSchema,
   assistantMealSchema,
 } from "@/lib/ai-assistants/schema";
+import { mealSchema } from "@/lib/meals/schema";
 import { makeIngredient, makeMeal } from "@test/factories";
 
 describe("toAssistantIngredient", () => {
@@ -110,5 +113,51 @@ describe("toAssistantMeal", () => {
       calories: 0,
       ingredients: [],
     });
+  });
+});
+
+describe("describeIssues", () => {
+  /**
+   * Validates a Meal and returns its issues.
+   *
+   * @param input What to validate.
+   */
+  function issuesOf(input: unknown) {
+    const result = mealSchema.safeParse(input);
+    if (result.success) throw new Error("expected a failure");
+    return result.error.issues;
+  }
+
+  test("joins the messages in order", () => {
+    expect(describeIssues(issuesOf({ name: "", items: [] }))).toBe(
+      "Name is required; Add at least one ingredient",
+    );
+  });
+
+  test("names a Meal's Ingredient by its position, from 1", () => {
+    const id = "6f1c3c9e-1b1a-4c11-9a43-0d1e1d1e0001";
+
+    expect(
+      describeIssues(
+        issuesOf({
+          name: "Oats",
+          items: [
+            { ingredientId: id, grams: 10 },
+            { ingredientId: id, grams: -1 },
+          ],
+        }),
+      ),
+    ).toBe("Ingredient 2: Grams must be greater than 0");
+  });
+
+  test("says a repeated message once", () => {
+    const issue: z.core.$ZodIssue = {
+      code: "custom",
+      path: [],
+      message: "Same",
+      input: 1,
+    };
+
+    expect(describeIssues([issue, issue])).toBe("Same");
   });
 });

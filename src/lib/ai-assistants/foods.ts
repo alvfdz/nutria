@@ -41,10 +41,21 @@ const REMEMBER_MAX_ENTRIES = 5000;
  * exactly the figures Open Food Facts gave, however the assistant retells
  * them.
  */
-const shown = new TtlCache<FoodfactsSearchResult>({
+const shownFoods = new TtlCache<FoodfactsSearchResult>({
   ttlMs: REMEMBER_TTL_MS,
   maxEntries: REMEMBER_MAX_ENTRIES,
 });
+
+/**
+ * Keys a product an Owner's assistant was shown.
+ *
+ * @param ownerId The Owner the assistant acts for.
+ * @param code The product's Open Food Facts code.
+ * @returns The key in {@link shownFoods}.
+ */
+function shownFoodKey(ownerId: string, code: string): string {
+  return `${ownerId}|${code}`;
+}
 
 /**
  * Remembers the products an Owner's assistant was shown, so it can save one
@@ -57,7 +68,8 @@ export function rememberFoods(
   ownerId: string,
   results: FoodfactsSearchResult[],
 ): void {
-  for (const result of results) shown.set(`${ownerId}|${result.code}`, result);
+  for (const result of results)
+    shownFoods.set(shownFoodKey(ownerId, result.code), result);
 }
 
 /**
@@ -72,7 +84,7 @@ export function recallFood(
   ownerId: string,
   code: string,
 ): FoodfactsSearchResult | undefined {
-  return shown.get(`${ownerId}|${code}`);
+  return shownFoods.get(shownFoodKey(ownerId, code));
 }
 
 /**
