@@ -21,14 +21,12 @@ beforeEach(() => {
 });
 
 /**
- * The card under a level-2 heading.
+ * The settings section a level-2 heading names.
  *
  * @param name The heading's text.
  */
-function card(name: string) {
-  return screen
-    .getByRole("heading", { level: 2, name })
-    .closest<HTMLElement>("[data-slot=card]")!;
+function section(name: string) {
+  return screen.getByRole("region", { name });
 }
 
 describe("AccountPage", () => {
@@ -66,6 +64,37 @@ describe("AccountPage", () => {
     expect(
       screen.getByRole("link", { name: "Replay the tutorial" }),
     ).not.toHaveClass("border-transparent");
+  });
+
+  test("lays the settings out in order: Connected apps, password, tutorial", async () => {
+    vi.mocked(requireUser).mockResolvedValue(testUser);
+
+    render(await AccountPage());
+
+    expect(
+      screen
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["Connected apps", "Change password", "Tutorial"]);
+    expect(
+      within(section("Tutorial")).getByRole("link", {
+        name: "Replay the tutorial",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  test("names who is signed in, in the header", async () => {
+    vi.mocked(requireUser).mockResolvedValue({
+      id: "user-1",
+      name: "Owner",
+      email: "owner@example.com",
+    });
+
+    render(await AccountPage());
+
+    const header = screen.getByRole("banner");
+    expect(header).toHaveTextContent("Signed in as Owner");
+    expect(header).toHaveTextContent("owner@example.com");
   });
 
   test("opts into the design-system palette", async () => {
@@ -109,7 +138,7 @@ describe("AccountPage", () => {
 
     render(await AccountPage());
 
-    expect(card("Change password")).toHaveTextContent(
+    expect(section("Change password")).toHaveTextContent(
       "This signs out your other devices and revokes your connected apps.",
     );
   });
@@ -119,7 +148,7 @@ describe("AccountPage", () => {
 
     render(await AccountPage());
 
-    const apps = card("Connected apps");
+    const apps = section("Connected apps");
     expect(listConnectedApps).toHaveBeenCalledWith(testUser.id);
     expect(within(apps).getByText("No connected apps")).toBeInTheDocument();
     expect(
@@ -149,7 +178,7 @@ describe("AccountPage", () => {
 
     render(await AccountPage());
 
-    const rows = within(card("Connected apps")).getAllByRole("listitem");
+    const rows = within(section("Connected apps")).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent(
       "ClaudeConnected 1 Dec 2026 · Last used 7 Dec 2026",

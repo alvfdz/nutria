@@ -84,13 +84,14 @@ Sentence case everywhere ("Save goals", not "Save Goals"), with no uppercase lab
 
 Pick the view shape that fits, and stack columns on narrow screens:
 
-| Shape   | Layout                                                                                         | Used by                        |
-| ------- | ---------------------------------------------------------------------------------------------- | ------------------------------ |
-| Editor  | ≈2/3 editor, ≈1/3 summary sticky under the navbar.                                             | Goals                          |
-| Library | One full-width card: filter and add actions above a sortable table. Adding happens in dialogs. | Ingredients, Meals             |
-| Canvas  | Full-width board at the wide tier; details open in an anchored panel.                          | Calendar                       |
-| Day     | ≈2/3 meal list, ≈1/3 budget sticky under the navbar. On phones the budget comes first.         | Today                          |
-| Form    | One column, `max-w-sm`. Left-aligned in the app; centered under the logo signed out.           | Account, login, setup, consent |
+| Shape    | Layout                                                                                         | Used by               |
+| -------- | ---------------------------------------------------------------------------------------------- | --------------------- |
+| Editor   | ≈2/3 editor, ≈1/3 summary sticky under the navbar.                                             | Goals                 |
+| Library  | One full-width card: filter and add actions above a sortable table. Adding happens in dialogs. | Ingredients, Meals    |
+| Canvas   | Full-width board at the wide tier; details open in an anchored panel.                          | Calendar              |
+| Day      | ≈2/3 meal list, ≈1/3 budget sticky under the navbar. On phones the budget comes first.         | Today                 |
+| Form     | One column, `max-w-sm`. Left-aligned in the app; centered under the logo signed out.           | Login, setup, consent |
+| Settings | Divided rows, ≈1/3 title and note beside ≈2/3 content (`SettingsSection`), `max-w-3xl`.        | Account               |
 
 A value is visualized where it is edited, so feedback stays in view when the summary stacks below. A full-page editor keeps a sticky bottom action bar in view at all times, on the `background` surface with a top border so it covers the content scrolling under it: status text left (saved, unsaved or what blocks the save), Reset (outline) + primary action right.
 
@@ -112,6 +113,7 @@ Built from shadcn/ui primitives in `src/components/ui`; add new ones with the sh
 - **SplitSlider** — thumbs on a segmented bar's dividers, so dragging or arrow keys trade share between neighbours and keep the total. Shown only while the total is valid; typed inputs always stay available. A `caption` under the bar says the thumbs can be dragged, and keeps its space while they're hidden so the rows below don't jump.
 - **StatusLine** — ✓ (brand) or alert (destructive) + one sentence.
 - **Card** — bordered surface with title, description and an optional header action.
+- **Settings section** — `src/components/settings-section.tsx`: one row of the Settings shape, a level-2 `card-title` and a one-line `muted-foreground` note on the left, the setting on the right, stacking below `md`. Rows are divided by `border-subtle`. Content with substance (a list, a form) sits in a card without its own header, since the row already names it; a lone action, such as Replay the tutorial, stands bare. Read-only facts about the signed-in user go in the page header ("Signed in as …"), not in a section.
 - **StatTile** — a 3-cell bordered row for P/C/F grams.
 - **Day header** — weekday and day number together at `label`, planned against target kcal (`planned/target`), a state marker once something is planned (principle 6), and a 6px kcal bar with a `primary` fill. Days share rows through subgrid from `xl`, so one slot sits on one line across the week; narrower screens stack the days.
 - **Week slide** — `src/components/calendar/week-slide.tsx`: moving between weeks with the week nav slides the board like a carousel. Next and Today/Previous tag their links with a direction, and the old week moves 3rem out towards it while fading, as the new one comes in from the other side, over 240ms. It uses React's `ViewTransition`, so browsers without View Transitions swap instantly. Other updates, such as a saved meal or browser back, don't slide, and reduced motion removes it.
