@@ -18,13 +18,13 @@ A connected assistant can read:
 - **Your plan over a range of days**, up to 31 days at a time, such as a week.
 - **Your Meals**, with their Ingredients, grams and macros. It can search them by name or by Ingredient.
 - **Your Ingredients**, with their macros per 100 g. It can search them by name.
-- **[Open Food Facts](https://world.openfoodfacts.org)**, the same food search as on the [Ingredients](/nutria/guide/ingredients/) page, so it can look up accurate macros rather than guess them. Its results credit Open Food Facts, and your assistant is asked to do the same when it shows them to you. Searches by your assistant and in the app share one allowance of 30 a minute.
+- **[Open Food Facts](https://world.openfoodfacts.org)**, the same food search as on the [Ingredients](/nutria/guide/ingredients/) page, so it can look up accurate macros rather than guess them. It's asked to credit Open Food Facts when it shows you the results.
 
 ## What an assistant can add to your Library
 
 A connected assistant can add, but never delete or edit:
 
-- **Ingredients**, either a product it found on Open Food Facts, saved with Open Food Facts' own macros, or one you describe with its macros per 100 g. As when you import a product in the app, a macro Open Food Facts doesn't have is saved as 0; the assistant is told which, so it can warn you. When it saves one, Nutria tells it which Ingredients in your Library have a similar name (every word of the shorter name is in the other, so "Rolled oats" matches "Oats" but "Chicken breast" doesn't match "Chicken thigh"), so it can point out a likely duplicate. Nutria doesn't stop a duplicate: delete or edit it on the Ingredients page.
+- **Ingredients**, either a product it found on Open Food Facts or one you describe with its macros per 100 g. If you already have one with a similar name, the assistant is told, so it can check with you before you end up with a duplicate.
 - **Meals**, from Ingredients already in your Library and their grams.
 
 The same rules as the forms in the app apply, such as a name of at most 80 characters and no negative macros. When something breaks a rule, the assistant is told why, so it can fix it or ask you. Assistants are asked to check your Library before adding anything. It can't change your Budget or your Meal Slots.
