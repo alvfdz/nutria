@@ -17,7 +17,7 @@ export type IngredientUsage = Record<string, string[]>;
 const MAX_NAMED_MEALS = 3;
 
 /** Most Ingredients {@link findSimilarIngredients} returns. */
-const MAX_SIMILAR_INGREDIENTS = 10;
+const MAX_SIMILAR_INGREDIENTS = 5;
 
 /** Shortest word that can make two names similar. */
 const MIN_SIMILAR_WORD_LENGTH = 3;
@@ -65,15 +65,45 @@ function significantWords(base: string): Set<string> {
 }
 
 /**
+ * Measures how far apart two names' words are: how many words only one of
+ * them has.
+ *
+ * @param a The significant words of one name.
+ * @param b The significant words of the other.
+ * @returns 0 for the same words, more for each word the other lacks.
+ */
+function wordDistance(a: Set<string>, b: Set<string>): number {
+  let shared = 0;
+  for (const word of a) if (b.has(word)) shared++;
+
+  return a.size + b.size - 2 * shared;
+}
+
+/**
+ * Tells whether every word of one set is in the other.
+ *
+ * @param smaller The words that must all be found.
+ * @param larger The words to look in.
+ * @returns Whether `smaller` is a subset of `larger`.
+ */
+function holdsAll(smaller: Set<string>, larger: Set<string>): boolean {
+  return [...smaller].every((word) => larger.has(word));
+}
+
+/**
  * Finds the Ingredients whose name looks like a given one, so a new
- * Ingredient can be checked for a duplicate: one name contains the other, or
- * they share a significant word. Case, accents, a brand in parentheses, short
- * words and filler words such as "raw" are ignored.
+ * Ingredient can be checked for a duplicate: every significant word of the
+ * shorter name is in the longer one, so "Rolled oats" meets "Oats" but
+ * "Chicken breast" doesn't meet "Chicken thigh". Case, accents, a plural `s`,
+ * a brand in parentheses, short words and filler words such as "raw" are
+ * ignored. A name with no significant word, such as "Té", only meets the
+ * same name.
  *
  * @param name The name to compare with.
  * @param ingredients The library, in display order.
  * @param excludeId An Ingredient to leave out, such as the one just saved.
- * @returns At most ten similar Ingredients, in their original order.
+ * @returns At most five similar Ingredients, closest first (fewest words
+ * that only one name has), then in their original order.
  */
 export function findSimilarIngredients(
   name: string,
@@ -86,16 +116,28 @@ export function findSimilarIngredients(
   const words = significantWords(base);
 
   return ingredients
-    .filter((ingredient) => {
-      if (ingredient.id === excludeId) return false;
+    .flatMap((ingredient) => {
+      if (ingredient.id === excludeId) return [];
 
       const other = baseName(ingredient.name);
-      if (!other) return false;
-      if (other.includes(base) || base.includes(other)) return true;
+      const otherWords = significantWords(other);
 
-      return [...significantWords(other)].some((word) => words.has(word));
+      if (words.size === 0 || otherWords.size === 0) {
+        return other === base ? [{ ingredient, distance: 0 }] : [];
+      }
+
+      const similar =
+        words.size <= otherWords.size
+          ? holdsAll(words, otherWords)
+          : holdsAll(otherWords, words);
+
+      return similar
+        ? [{ ingredient, distance: wordDistance(words, otherWords) }]
+        : [];
     })
-    .slice(0, MAX_SIMILAR_INGREDIENTS);
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, MAX_SIMILAR_INGREDIENTS)
+    .map(({ ingredient }) => ingredient);
 }
 
 /**

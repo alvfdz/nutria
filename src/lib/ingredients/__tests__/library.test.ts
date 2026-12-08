@@ -110,37 +110,79 @@ describe("findSimilarIngredients", () => {
   const rice = makeIngredient({ id: "rice", name: "Rice" });
   const library = [breast, thigh, yogurt, oil, rice, ham];
 
-  test("finds a name that contains the other, either way round", () => {
+  test("finds a name whose words the other holds, either way round", () => {
     expect(names(findSimilarIngredients("rice", library))).toEqual(["Rice"]);
     expect(
       names(findSimilarIngredients("Brown rice, cooked", library)),
     ).toEqual(["Rice"]);
   });
 
-  test("finds names that share a word, ignoring case and accents", () => {
-    expect(names(findSimilarIngredients("CHICKEN wings", library))).toEqual([
+  test("ignores case, accents and plurals", () => {
+    expect(names(findSimilarIngredients("CHICKEN BREASTS", library))).toEqual([
       "Chicken breast, raw",
-      "Chicken thigh",
     ]);
     expect(names(findSimilarIngredients("Jamon serrano", library))).toEqual([
       "Jamón",
     ]);
   });
 
+  test("leaves out names that share only some words", () => {
+    expect(findSimilarIngredients("Chicken wings", library)).toEqual([]);
+    expect(
+      findSimilarIngredients("Leche entera", [
+        makeIngredient({ name: "Leche semidesnatada" }),
+      ]),
+    ).toEqual([]);
+  });
+
+  test("still finds a one-word name inside a longer one", () => {
+    const chocolate = makeIngredient({ name: "Milk chocolate" });
+
+    expect(findSimilarIngredients("Milk", [chocolate])).toEqual([chocolate]);
+  });
+
   test("ignores the brand in parentheses", () => {
+    expect(names(findSimilarIngredients("Greek yogurt", library))).toEqual([
+      "Greek yogurt (Fage)",
+    ]);
     expect(names(findSimilarIngredients("Butter (Fage)", library))).toEqual([]);
   });
 
   test("ignores short and filler words", () => {
+    expect(names(findSimilarIngredients("Raw rice", library))).toEqual([
+      "Rice",
+    ]);
     expect(
       names(findSimilarIngredients("Oat milk with sugar, raw", library)),
     ).toEqual([]);
   });
 
-  test("leaves out the ingredient it names by id", () => {
+  test("matches names made only of short or filler words when they are the same", () => {
+    const tea = makeIngredient({ id: "tea", name: "Té" });
+
+    expect(findSimilarIngredients("te", [tea, rice])).toEqual([tea]);
+    expect(findSimilarIngredients("Raw", [tea, rice])).toEqual([]);
+  });
+
+  test("puts the closest names first, then keeps library order", () => {
+    const honey = makeIngredient({
+      id: "honey",
+      name: "Greek yogurt with honey",
+    });
+    const plain = makeIngredient({ id: "plain", name: "Yogurt" });
+    const fage = makeIngredient({ id: "fage", name: "Greek yogurt (Fage)" });
+
     expect(
-      names(findSimilarIngredients("Chicken thigh", library, "thigh")),
-    ).toEqual(["Chicken breast, raw"]);
+      names(findSimilarIngredients("Greek yogurt", [honey, plain, fage])),
+    ).toEqual(["Greek yogurt (Fage)", "Greek yogurt with honey", "Yogurt"]);
+  });
+
+  test("leaves out the ingredient it names by id", () => {
+    const twin = makeIngredient({ id: "twin", name: "Chicken thigh" });
+
+    expect(
+      findSimilarIngredients("Chicken thigh", [thigh, twin], "thigh"),
+    ).toEqual([twin]);
   });
 
   test("never matches a name that is only a brand", () => {
@@ -153,14 +195,19 @@ describe("findSimilarIngredients", () => {
     expect(findSimilarIngredients("  ", library)).toEqual([]);
   });
 
-  test("returns at most ten, in library order", () => {
-    const many = Array.from({ length: 12 }, (_, index) =>
+  test("returns at most five", () => {
+    const many = Array.from({ length: 8 }, (_, index) =>
       makeIngredient({ id: `egg-${index}`, name: `Egg ${index}` }),
     );
 
     const similar = findSimilarIngredients("Eggs", many);
 
-    expect(similar).toHaveLength(10);
-    expect(similar[0].id).toBe("egg-0");
+    expect(similar.map(({ id }) => id)).toEqual([
+      "egg-0",
+      "egg-1",
+      "egg-2",
+      "egg-3",
+      "egg-4",
+    ]);
   });
 });

@@ -358,7 +358,7 @@ export const saveIngredientOutputShape = {
   similarIngredients: z
     .array(assistantIngredientSchema)
     .describe(
-      "Other Ingredients in the Library with a similar name, newest first: possible duplicates",
+      "Other Ingredients in the Library with a similar name, at most five, closest first: possible duplicates",
     ),
   savedAsZero: z
     .array(z.string())
