@@ -7,126 +7,97 @@ import { ConnectedApps } from "@/components/ai-assistants/connected-apps";
 import { ChangePasswordForm } from "@/components/auth/change-password-form";
 import { PageContainer } from "@/components/page-container";
 import { buttonVariants } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { SettingsSection } from "@/components/settings-section";
+import { Card, CardContent } from "@/components/ui/card";
 import { toConnectedAppView } from "@/lib/ai-assistants/display";
 import { listConnectedApps } from "@/lib/ai-assistants/repository";
 import { requireUser } from "@/lib/auth/session";
-import { CARD_CLASS, CARD_TITLE_CLASS } from "@/lib/design-system";
+import { CARD_CLASS } from "@/lib/design-system";
 
 export const metadata: Metadata = {
   title: "Account",
 };
 
 /**
- * Account route. Requires a signed-in user, names the account, hosts the
- * change-password form, lists the Connected apps (the AI assistants the
- * Owner allowed) with a way to revoke each, and offers the welcome tutorial
- * again. There is no email-based recovery, so a forgotten
- * password is fixed with the `auth:reset-password` command instead (see the
- * CONTRIBUTING.md). The page opts into the design-system palette through `nutria-theme`,
- * and narrows the shared container to the 1200px content width (plus its 24px
- * gutters); the width is forced because the container's own `lg:`/`xl:` steps
- * would otherwise win.
+ * Account route. Requires a signed-in user and names them in the header, then
+ * lays its settings out as rows (see `SettingsSection`): the Connected apps
+ * (the AI assistants the Owner allowed) with a way to revoke each, the
+ * change-password form, and the welcome tutorial again. Connected apps come
+ * before the password because changing it revokes them. There is no
+ * email-based recovery, so a forgotten password is fixed with the
+ * `auth:reset-password` command instead (see the CONTRIBUTING.md). The page
+ * opts into the design-system palette through `nutria-theme`, and narrows the
+ * shared container to the 1200px content width (plus its 24px gutters); the
+ * width is forced because the container's own `lg:`/`xl:` steps would
+ * otherwise win.
+ *
+ * @returns The account page.
+ * @throws The redirect to the login screen when nobody is signed in.
  */
 export default async function AccountPage() {
   const user = await requireUser();
   const apps = (await listConnectedApps(user.id)).map(toConnectedAppView);
-  const details = [
-    { label: "Name", value: user.name },
-    { label: "Email", value: user.email },
-  ];
 
   return (
     <main className="nutria-theme bg-background text-foreground flex-1 tabular-nums">
       <PageContainer className="max-w-[1248px]! py-12">
-        <div className="max-w-sm">
+        <div className="max-w-3xl">
           <header className="grid gap-1">
             <h1 className="font-heading type-page-title">Account</h1>
-            <p className="text-muted-foreground text-sm">
-              Who you&apos;re signed in as, your connected apps, your password
-              and the tutorial.
+            <p className="text-muted-foreground flex min-w-0 gap-1 text-sm">
+              <span className="shrink-0">Signed in as</span>{" "}
+              <span
+                className="text-foreground min-w-0 truncate font-medium"
+                title={user.name}
+              >
+                {user.name}
+              </span>
+            </p>
+            <p
+              className="text-muted-foreground min-w-0 truncate text-sm"
+              title={user.email}
+            >
+              {user.email}
             </p>
           </header>
 
-          <div className="mt-8 grid gap-6">
-            <Card className={CARD_CLASS}>
-              <CardHeader>
-                <CardTitle className={CARD_TITLE_CLASS}>
-                  <h2>Profile</h2>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <dl className="divide-border-subtle divide-y text-sm">
-                  {details.map(({ label, value }) => (
-                    <div
-                      key={label}
-                      className="flex justify-between gap-4 py-3 first:pt-0 last:pb-0"
-                    >
-                      <dt className="text-muted-foreground shrink-0">
-                        {label}
-                      </dt>
-                      <dd className="min-w-0 truncate" title={value}>
-                        {value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </CardContent>
-            </Card>
+          <div className="divide-border-subtle mt-8 divide-y">
+            <SettingsSection
+              id="account-connected-apps"
+              title="Connected apps"
+              description="AI assistants you allowed to use your Nutria."
+            >
+              <Card className={CARD_CLASS}>
+                <CardContent>
+                  <ConnectedApps apps={apps} />
+                </CardContent>
+              </Card>
+            </SettingsSection>
 
-            <Card className={CARD_CLASS}>
-              <CardHeader>
-                <CardTitle className={CARD_TITLE_CLASS}>
-                  <h2>Connected apps</h2>
-                </CardTitle>
-                <CardDescription>
-                  AI assistants you allowed to use your Nutria.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ConnectedApps apps={apps} />
-              </CardContent>
-            </Card>
+            <SettingsSection
+              id="account-password"
+              title="Change password"
+              description="This signs out your other devices and revokes your connected apps."
+            >
+              <Card className={CARD_CLASS}>
+                <CardContent>
+                  <ChangePasswordForm />
+                </CardContent>
+              </Card>
+            </SettingsSection>
 
-            <Card className={CARD_CLASS}>
-              <CardHeader>
-                <CardTitle className={CARD_TITLE_CLASS}>
-                  <h2>Change password</h2>
-                </CardTitle>
-                <CardDescription>
-                  This signs out your other devices and revokes your connected
-                  apps.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ChangePasswordForm />
-              </CardContent>
-            </Card>
-
-            <Card className={CARD_CLASS}>
-              <CardHeader>
-                <CardTitle className={CARD_TITLE_CLASS}>
-                  <h2>Tutorial</h2>
-                </CardTitle>
-                <CardDescription>
-                  A short reminder of how Nutria works.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Link
-                  href="/?tutorial=replay"
-                  className={cn(buttonVariants({ variant: "outline" }))}
-                >
-                  Replay the tutorial
-                </Link>
-              </CardContent>
-            </Card>
+            <SettingsSection
+              id="account-tutorial"
+              title="Tutorial"
+              description="A short reminder of how Nutria works."
+            >
+              <Link
+                href="/?tutorial=replay"
+                className={cn(buttonVariants({ variant: "outline" }))}
+              >
+                Replay the tutorial
+              </Link>
+            </SettingsSection>
           </div>
         </div>
       </PageContainer>

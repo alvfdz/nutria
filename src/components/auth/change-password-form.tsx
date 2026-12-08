@@ -127,7 +127,7 @@ export function ChangePasswordForm() {
             {formError}
           </StatusLine>
         ) : null}
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending} className="sm:self-start">
           {pending ? "Changing password…" : "Change password"}
         </Button>
       </FieldGroup>
