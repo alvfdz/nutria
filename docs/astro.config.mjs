@@ -10,7 +10,7 @@ export default defineConfig({
     starlight({
       title: "Nutria",
       description:
-        "Self-hosted macro tracker and meal planner. Deployment, desktop app and user guide.",
+        "Self-hosted macro tracker and meal planner. Deployment, desktop app, user guide and AI assistants.",
       logo: {
         light: "./brand/acorn.svg",
         dark: "./src/assets/acorn-dark.svg",
@@ -53,8 +53,12 @@ export default defineConfig({
             "guide/calendar",
             "guide/today",
             "guide/account",
-            "guide/ai-assistants",
           ],
+        },
+        {
+          label: "AI assistants",
+          // Kept under guide/: the app links to /guide/ai-assistants/.
+          items: ["guide/ai-assistants"],
         },
       ],
     }),

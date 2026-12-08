@@ -154,3 +154,9 @@ button.sl-menu-button:has(~ :popover-open) {
   border-color: var(--sl-color-white);
   color: var(--sl-color-black);
 }
+
+/* Emphasis in the hero tagline: full contrast and semibold, no accent color. */
+.hero .tagline strong {
+  color: var(--sl-color-white);
+  font-weight: 600;
+}
