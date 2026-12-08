@@ -28,7 +28,7 @@ function renderForm(
       clientUri="https://claude.ai"
       returnHost="claude.ai"
       abilities={[
-        "Read your Budget and Library, and read and change your plan",
+        "Read your Budget, Library and plan, add Ingredients and Meals to your Library, and change your plan",
         "Stay connected",
       ]}
       ownerEmail="owner@example.com"
@@ -58,7 +58,7 @@ describe("ConsentForm", () => {
     expect(
       screen.getAllByRole("listitem").map((item) => item.textContent),
     ).toEqual([
-      "Read your Budget and Library, and read and change your plan",
+      "Read your Budget, Library and plan, add Ingredients and Meals to your Library, and change your plan",
       "Stay connected",
     ]);
   });

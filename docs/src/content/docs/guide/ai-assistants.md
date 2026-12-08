@@ -1,11 +1,11 @@
 ---
 title: Connect an AI assistant
-description: Let an AI assistant read your Nutria data and change your plan over MCP.
+description: Let an AI assistant read your Nutria data, build your Library and change your plan over MCP.
 sidebar:
   order: 8
 ---
 
-Nutria has an [MCP](https://modelcontextprotocol.io) endpoint, so an AI assistant that supports MCP can read your data and answer questions such as "what do I still need to eat today?" or "what's on my plan this week?", and change your plan when you ask it to "schedule my week" or tell it "I ate lunch". Nutria runs no AI itself: you bring your own assistant.
+Nutria has an [MCP](https://modelcontextprotocol.io) endpoint, so an AI assistant that supports MCP can read your data and answer questions such as "what do I still need to eat today?" or "what's on my plan this week?". It can also build your Library for you ("suggest a meal with these four ingredients and create it") and change your plan when you ask it to "schedule my week" or tell it "I ate lunch". Nutria runs no AI itself: you bring your own assistant.
 
 ## What an assistant can read
 
@@ -18,8 +18,18 @@ A connected assistant can read:
 - **Your plan over a range of days**, up to 31 days at a time, such as a week.
 - **Your Meals**, with their Ingredients, grams and macros. It can search them by name or by Ingredient.
 - **Your Ingredients**, with their macros per 100 g. It can search them by name.
+- **[Open Food Facts](https://world.openfoodfacts.org)**, the same food search as on the [Ingredients](/nutria/guide/ingredients/) page, so it can look up accurate macros rather than guess them.
 
-## What an assistant can change
+## What an assistant can add to your Library
+
+A connected assistant can add, but never delete or edit:
+
+- **Ingredients**, either a product it found on Open Food Facts or one you describe with its macros per 100 g. If you already have one with a similar name, the assistant is told, so it can check with you before you end up with a duplicate.
+- **Meals**, from Ingredients already in your Library and their grams.
+
+The same rules as the forms in the app apply, such as a name of at most 80 characters and no negative macros. When something breaks a rule, the assistant is told why, so it can fix it or ask you. Assistants are asked to check your Library before adding anything. It can't change your Budget or your Meal Slots.
+
+## What an assistant can change in your plan
 
 A connected assistant can change your plan, under the same rules as the [Calendar](/nutria/guide/calendar/) and [Today](/nutria/guide/today/) pages:
 
@@ -31,12 +41,10 @@ A connected assistant can change your plan, under the same rules as the [Calenda
 
 Days before today are locked, whoever is asking. When the assistant asks for something the rules don't allow, such as ticking tomorrow's breakfast or planning on a past day, Nutria refuses and tells it why, so it can explain or try something else.
 
-It can't change your Budget or Meal Slots, and it can't delete Ingredients or Meals.
-
 "Today" is the date on the computer that runs Nutria, the same as in the app, even when your assistant is somewhere else in the world.
 
 :::caution[Your data goes to the assistant's provider]
-Whatever a connected assistant reads from Nutria is sent to the company that runs it, under that company's terms. Connect only assistants you're happy to share your nutrition data with.
+Whatever a connected assistant reads from Nutria, and whatever you tell it to add, is sent to the company that runs it, under that company's terms. Connect only assistants you're happy to share your nutrition data with.
 :::
 
 ## The MCP URL
@@ -91,5 +99,6 @@ The desktop app serves the same endpoint on its local address, `http://127.0.0.1
 - **Asked to sign in although you already are**: some assistants ask Nutria to confirm it's you. Sign in again and the connection carries on.
 - **"This request has expired"** on the consent screen: the request is valid for ten minutes. Start connecting again from the assistant.
 - **The assistant can't reach Nutria**: check that it can open the MCP URL. A cloud assistant needs HTTPS and a public address.
-- **The assistant reports too many requests**: each account can make 120 requests a minute to the MCP URL. Wait a minute and try again.
+- **The assistant reports too many requests**: each account can make 120 requests a minute to the MCP URL, and 30 Open Food Facts searches a minute, shared with the app's search. Wait a minute and try again.
+- **The assistant can't save a product it found**: it can save a product by its code only within an hour of finding it, and only while Nutria keeps running. Ask it to search again.
 - **The assistant says it isn't authorized**: it was revoked, your password changed, or it went unused for 90 days. Connect it again from the assistant to go through the consent screen once more.

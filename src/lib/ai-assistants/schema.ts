@@ -344,3 +344,139 @@ export type AssistantMeal = z.infer<typeof assistantMealSchema>;
 
 /** One Ingredient as `list_ingredients` reports it. */
 export type AssistantIngredient = z.infer<typeof assistantIngredientSchema>;
+
+/** A per-100 g figure Open Food Facts may not have: `null` when missing. */
+const foodMacro = (what: string) =>
+  z
+    .number()
+    .nullable()
+    .describe(`${what} per 100 g; null when Open Food Facts has none`);
+
+/** The credit `search_foods` answers carry for Open Food Facts' data. */
+export const foodAttributionSchema = z.object({
+  source: z.string().describe("Who the data comes from"),
+  url: z.string().describe("The source's address"),
+  license: z.string().describe("The licenses the data is under"),
+  termsUrl: z.string().describe("The source's terms of use"),
+  text: z
+    .string()
+    .describe("The credit to give wherever these results are shown"),
+});
+
+/** One Open Food Facts product in `search_foods`' output. */
+export const assistantFoodSchema = z.object({
+  openFoodFactsCode: z
+    .string()
+    .describe("The product's code; pass it to save_ingredient to save it"),
+  productName: z.string().describe("The product's name on Open Food Facts"),
+  brand: z.string().nullable().describe("Its brands, or null"),
+  ingredientName: z
+    .string()
+    .describe("The name save_ingredient gives it unless told otherwise"),
+  caloriesPer100g: foodMacro("Energy, in kcal,"),
+  proteinPer100g: foodMacro("Protein, in g,"),
+  carbsPer100g: foodMacro("Carbohydrates, in g,"),
+  fatPer100g: foodMacro("Fat, in g,"),
+  url: z.string().describe("The product's page on Open Food Facts"),
+});
+
+/** `search_foods`' input. */
+export const searchFoodsInputShape = {
+  query: z
+    .string()
+    .describe(
+      "What to search for, e.g. a food or product name; at most 200 characters",
+    ),
+  page: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("Result page, from 1; the first when left out"),
+};
+
+/** `search_foods`' structured output. */
+export const searchFoodsOutputShape = {
+  attribution: foodAttributionSchema,
+  results: z
+    .array(assistantFoodSchema)
+    .describe("The matching products, most relevant first"),
+  page: z.number().int().describe("The page returned, from 1"),
+  pages: z
+    .number()
+    .int()
+    .nullable()
+    .describe("How many pages there are, or null when unknown"),
+};
+
+/**
+ * A per-100 g figure `save_ingredient` takes. Bounds are checked by the
+ * handler, which answers with a plain message, so only the type is here.
+ */
+const ingredientMacro = (what: string, max: number) =>
+  z.number().optional().describe(`${what} per 100 g, from 0 to ${max}`);
+
+/** `save_ingredient`'s input. */
+export const saveIngredientInputShape = {
+  openFoodFactsCode: z
+    .string()
+    .optional()
+    .describe(
+      "To save a product search_foods returned: its code. Its macros come from Open Food Facts, 0 for any it lacks; leave the four macros out",
+    ),
+  name: z
+    .string()
+    .optional()
+    .describe(
+      "The Ingredient's name, at most 80 characters. Required when typing an Ingredient in; for a product, its ingredientName when left out",
+    ),
+  caloriesPer100g: ingredientMacro("Energy, in kcal,", 900),
+  proteinPer100g: ingredientMacro("Protein, in g,", 100),
+  carbsPer100g: ingredientMacro("Carbohydrates, in g,", 100),
+  fatPer100g: ingredientMacro("Fat, in g,", 100),
+};
+
+/** `save_ingredient`'s structured output. */
+export const saveIngredientOutputShape = {
+  ingredient: assistantIngredientSchema.describe("The saved Ingredient"),
+  similarIngredients: z
+    .array(assistantIngredientSchema)
+    .describe(
+      "Other Ingredients in the Library with a similar name, at most five, closest first: possible duplicates",
+    ),
+  savedAsZero: z
+    .array(z.string())
+    .describe(
+      "The macros Open Food Facts had none for, saved as 0, e.g. calories or fat: warn the Owner. Empty for an Ingredient typed in",
+    ),
+};
+
+/** `create_meal`'s input. */
+export const createMealInputShape = {
+  name: z.string().describe("The Meal's name, at most 80 characters"),
+  ingredients: z
+    .array(
+      z.object({
+        ingredientId: z
+          .string()
+          .describe("Id of an Ingredient in the Owner's Library"),
+        grams: z
+          .number()
+          .describe(
+            "How much of it the Meal uses, in g, above 0 and up to 5000",
+          ),
+      }),
+    )
+    .describe("The Meal's Ingredients, in order; at least one"),
+};
+
+/** `create_meal`'s structured output. */
+export const createMealOutputShape = {
+  meal: assistantMealSchema.describe("The created Meal, with its macros"),
+};
+
+/** The credit for Open Food Facts' data, as `search_foods` gives it. */
+export type FoodAttribution = z.infer<typeof foodAttributionSchema>;
+
+/** One Open Food Facts product as `search_foods` reports it. */
+export type AssistantFood = z.infer<typeof assistantFoodSchema>;

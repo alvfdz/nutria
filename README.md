@@ -78,7 +78,8 @@ time, keep their own licenses: see
 
 ### Food data
 
-The MIT License does not cover food data. Food search results come from
+The MIT License does not cover food data. Food search results, in the app and
+through a connected AI assistant, come from
 [Open Food Facts](https://world.openfoodfacts.org) contributors. The database is
 available under the Open Database License, its individual contents under the
 Database Contents License, and product images under Creative Commons
