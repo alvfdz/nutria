@@ -18,7 +18,7 @@ A connected assistant can read:
 - **Your plan over a range of days**, up to 31 days at a time, such as a week.
 - **Your Meals**, with their Ingredients, grams and macros. It can search them by name or by Ingredient.
 - **Your Ingredients**, with their macros per 100 g. It can search them by name.
-- **[Open Food Facts](https://world.openfoodfacts.org)**, the same food search as on the [Ingredients](/nutria/guide/ingredients/) page, so it can look up accurate macros rather than guess them. It's asked to credit Open Food Facts when it shows you the results.
+- **[Open Food Facts](https://world.openfoodfacts.org)**, the same food search as on the [Ingredients](/nutria/guide/ingredients/) page, so it can look up accurate macros rather than guess them.
 
 ## What an assistant can add to your Library
 
