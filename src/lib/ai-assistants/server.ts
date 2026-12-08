@@ -425,7 +425,9 @@ export function createMcpServer(ownerId: string): McpServer {
         "first with list_ingredients and reuse an Ingredient that is " +
         "already there. Either pass `openFoodFactsCode`, the code of a " +
         "product search_foods returned in the last hour, to save it with " +
-        "Open Food Facts' macros (and optionally a `name`), or type one in " +
+        "Open Food Facts' macros (and optionally a `name`); a macro Open Food " +
+        "Facts lacks is saved as 0, as in Nutria's app, and listed in " +
+        "`savedAsZero`, so warn the Owner. Or type one in " +
         "with a `name` and all four macros per 100 g, for a food Open Food " +
         "Facts lacks. The same rules as Nutria's form apply. Nothing stops " +
         "a duplicate: the answer lists `similarIngredients` already in the " +
@@ -436,6 +438,8 @@ export function createMcpServer(ownerId: string): McpServer {
     },
     async ({ openFoodFactsCode, name, ...macros }) => {
       let candidate: Record<string, unknown> = { name, ...macros };
+      let savedAsZero: string[] = [];
+      let zeroNote = "";
 
       if (openFoodFactsCode !== undefined) {
         if (Object.values(macros).some((value) => value !== undefined)) {
@@ -455,20 +459,25 @@ export function createMcpServer(ownerId: string): McpServer {
           );
         }
 
-        const missing = missingMacros(food);
+        // As the app's import does: a figure Open Food Facts lacks is saved
+        // as 0, and the assistant is told which, so it can warn the Owner.
+        savedAsZero = missingMacros(food);
+        const fromOpenFoodFacts = food.macrosPer100g;
 
-        if (missing.length > 0) {
-          return toolError(
-            `Open Food Facts has no ${missing.join(" or ")} for ` +
-              `${food.productName}, so it can't be saved from there. Ask ` +
-              "the Owner for its macros per 100 g, then save it typed in " +
-              "with a name and all four macros.",
-          );
+        if (savedAsZero.length > 0) {
+          zeroNote =
+            ` Open Food Facts has no ${savedAsZero.join(" or ")} for ` +
+            `${food.productName}, so ${savedAsZero.length === 1 ? "it was" : "they were"} ` +
+            "saved as 0. Tell the Owner, and suggest they correct it on " +
+            "Nutria's Ingredients page or tell you the right figures.";
         }
 
         candidate = {
           name: name ?? buildIngredientName(food.productName, food.brand),
-          ...food.macrosPer100g,
+          caloriesPer100g: fromOpenFoodFacts.caloriesPer100g ?? 0,
+          proteinPer100g: fromOpenFoodFacts.proteinPer100g ?? 0,
+          carbsPer100g: fromOpenFoodFacts.carbsPer100g ?? 0,
+          fatPer100g: fromOpenFoodFacts.fatPer100g ?? 0,
         };
       }
 
@@ -488,10 +497,13 @@ export function createMcpServer(ownerId: string): McpServer {
           ingredient.id,
         );
 
-        return ok({
+        const structured = {
           ingredient: toAssistantIngredient(ingredient),
           similarIngredients: similar.map(toAssistantIngredient),
-        });
+          savedAsZero,
+        };
+
+        return ok(structured, JSON.stringify(structured) + zeroNote);
       } catch (error) {
         console.error("Could not save an assistant's Ingredient", error);
         return toolError("The Ingredient couldn't be saved. Try again.");

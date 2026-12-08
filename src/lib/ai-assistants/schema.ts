@@ -338,7 +338,7 @@ export const saveIngredientInputShape = {
     .string()
     .optional()
     .describe(
-      "To save a product search_foods returned: its code. Its macros come from Open Food Facts; leave the four macros out",
+      "To save a product search_foods returned: its code. Its macros come from Open Food Facts, 0 for any it lacks; leave the four macros out",
     ),
   name: z
     .string()
@@ -359,6 +359,11 @@ export const saveIngredientOutputShape = {
     .array(assistantIngredientSchema)
     .describe(
       "Other Ingredients in the Library with a similar name, newest first: possible duplicates",
+    ),
+  savedAsZero: z
+    .array(z.string())
+    .describe(
+      "The macros Open Food Facts had none for, saved as 0, e.g. calories or fat: warn the Owner. Empty for an Ingredient typed in",
     ),
 };
 

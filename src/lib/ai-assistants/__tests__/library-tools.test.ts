@@ -401,6 +401,7 @@ describe("save_ingredient", () => {
         makeIngredient({ id: "new-ingredient", ...typedIn }),
       ),
       similarIngredients: [],
+      savedAsZero: [],
     });
   });
 
@@ -513,7 +514,7 @@ describe("save_ingredient", () => {
     expect(result.content[0].text).toContain("not both");
   });
 
-  test("refuses a product Open Food Facts lacks macros for, naming them", async () => {
+  test("saves 0 for a macro Open Food Facts lacks, as the app does, and says so", async () => {
     upstreamReturns(mystery);
     await connect();
     await call("search_foods", { query: "mystery" });
@@ -522,9 +523,61 @@ describe("save_ingredient", () => {
       openFoodFactsCode: mystery.code,
     });
 
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain("no calories or fat");
-    expect(createIngredient).not.toHaveBeenCalled();
+    expect(result.isError).toBeFalsy();
+    expect(createIngredient).toHaveBeenCalledWith(testUser.id, {
+      name: "Mystery bar",
+      caloriesPer100g: 0,
+      proteinPer100g: 20,
+      carbsPer100g: 40,
+      fatPer100g: 0,
+    });
+    expect(result.structuredContent?.savedAsZero).toEqual(["calories", "fat"]);
+    expect(result.content[0].text).toContain(
+      "Open Food Facts has no calories or fat for Mystery bar, so they were saved as 0",
+    );
+  });
+
+  test("says a single missing macro was saved as 0", async () => {
+    const noFat = {
+      ...skyr,
+      code: "5000000000048",
+      nutriments: { ...skyr.nutriments, fat_100g: undefined },
+    };
+    upstreamReturns(noFat);
+    await connect();
+    await call("search_foods", { query: "skyr without fat" });
+
+    const result = await call("save_ingredient", {
+      openFoodFactsCode: noFat.code,
+    });
+
+    expect(result.structuredContent?.savedAsZero).toEqual(["fat"]);
+    expect(result.content[0].text).toContain("so it was saved as 0");
+  });
+
+  test("saves a product with no macros at all as 0s, as the app does", async () => {
+    const bare = { code: "5000000000055", product_name: "Bare product" };
+    upstreamReturns(bare);
+    await connect();
+    await call("search_foods", { query: "bare product" });
+
+    const result = await call("save_ingredient", {
+      openFoodFactsCode: bare.code,
+    });
+
+    expect(createIngredient).toHaveBeenCalledWith(testUser.id, {
+      name: "Bare product",
+      caloriesPer100g: 0,
+      proteinPer100g: 0,
+      carbsPer100g: 0,
+      fatPer100g: 0,
+    });
+    expect(result.structuredContent?.savedAsZero).toEqual([
+      "calories",
+      "protein",
+      "carbohydrates",
+      "fat",
+    ]);
   });
 
   test("holds a product to the same bounds as one typed in", async () => {
