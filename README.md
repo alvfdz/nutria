@@ -26,15 +26,19 @@ meal planner, free and open source.
 - **Plan your week**: put meals on a calendar and see each slot's budget
   before you eat.
 - **Tick off today**: mark what you ate, swap what changed, see what's left.
+- **Plan by chat**: connect your AI assistant over MCP and ask it what's left
+  for today, to build a meal from what's in your fridge, or to plan your week.
 
 > [!IMPORTANT]
-> Nutria is a planning tool, not medical advice. If you manage your diet for a
-> health condition, follow your doctor or dietitian.
+> Nutria is a planning tool, not medical advice, and neither are suggestions
+> from an AI assistant connected to it. If you manage your diet for a health
+> condition, follow your doctor or dietitian.
 
 **[Documentation](https://alvfdz.github.io/nutria/)**:
 [deploy it](https://alvfdz.github.io/nutria/deployment/self-hosting/) ·
 [desktop app](https://alvfdz.github.io/nutria/desktop/linux/) ·
-[user guide](https://alvfdz.github.io/nutria/guide/first-run/)
+[user guide](https://alvfdz.github.io/nutria/guide/first-run/) ·
+[AI assistants](https://alvfdz.github.io/nutria/guide/ai-assistants/)
 
 ## Quick start
 

@@ -71,6 +71,16 @@ Once allowed, the assistant stays connected without asking you to sign in again,
 
 This relies on the assistant asking to stay signed in (the `offline_access` permission), which Nutria offers and most assistants request. One that doesn't has to come back to Nutria about once an hour, and as soon as you sign out. If you're signed in, it gets through without showing you anything; if not, you're asked to sign in again.
 
+### What your assistant asks for
+
+Where and how to add a remote MCP server depends on the assistant: see its own help. Whatever it calls them, give it these:
+
+- **URL**: your [MCP URL](#the-mcp-url).
+- **Transport**: Streamable HTTP, sometimes just called HTTP. Nutria doesn't support the older SSE transport.
+- **Authentication**: OAuth. There's no key, token or client ID to enter: leave those fields empty.
+
+An assistant that runs in the cloud also needs your instance on a [public HTTPS address](#where-it-works).
+
 ## Connected apps
 
 Every assistant you allowed is listed under **Connected apps** on the [Account](/nutria/guide/account/) page, with when you connected it and when it was last used. "Last used" is accurate to within an hour.
@@ -87,7 +97,7 @@ Only assistants you allowed appear. An assistant that registered with Nutria but
 
 ## Where it works
 
-- **Assistants that run in the cloud** (web and mobile apps) reach your instance over the internet, so it must be on a **public HTTPS address**. An instance on your home network or on `localhost` is out of their reach. See [Reverse proxy](/nutria/deployment/reverse-proxy/) to serve it over HTTPS. Nutria ships no tunnel.
+- **Assistants that run in the cloud** (web and mobile apps) reach your instance over the internet, so it must be on a **public HTTPS address**. An instance on your home network or on `localhost` is out of their reach. See [Reverse proxy](/nutria/deployment/reverse-proxy/) to serve it over HTTPS. The MCP endpoint needs no proxy setting of its own, not even to turn off response buffering. Nutria ships no tunnel.
 - **Assistants that run on your own computer** (command-line and desktop MCP clients) can use any address that computer can reach, `http://localhost:3000/api/mcp` included.
 
 ### Desktop app

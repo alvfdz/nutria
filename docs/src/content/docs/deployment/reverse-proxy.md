@@ -35,6 +35,10 @@ Sign-in allows 3 attempts per 10 seconds, per client address, and AI assistants 
    docker compose up -d --wait
    ```
 
+:::note[MCP and response buffering]
+Some MCP servers stream their answers as server-sent events, which a proxy that buffers responses holds back until they end. Nutria's MCP endpoint doesn't stream: it answers every request with a single JSON response. So it works behind a buffering proxy, nginx's default included, with no extra setting.
+:::
+
 :::tip
 Leaving the app port open next to the proxy doesn't weaken the limit: a client that reaches the app directly is still limited by its own address.
 :::

@@ -3,7 +3,7 @@ title: Nutria
 description: A self-hosted macro tracker and meal planner.
 template: splash
 hero:
-  tagline: Plan what you eat, not just log it. A self-hosted macro tracker and meal planner, free and open source.
+  tagline: Plan what you eat, not just log it. A self-hosted macro tracker and meal planner that your AI assistant can use too. Free and open source.
   image:
     light: ../../../brand/nutria.svg
     dark: ../../assets/nutria-dark.svg
@@ -26,7 +26,7 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
 
 ![Today page with the day's meals and remaining budget](../../assets/screenshots/today.png)
 
-## Three sections
+## Four sections
 
 <CardGrid>
   <LinkCard
@@ -44,9 +44,15 @@ import { CardGrid, LinkCard } from "@astrojs/starlight/components";
     description="Set a budget, build a library of meals, plan your week and tick off today."
     href="/nutria/guide/first-run/"
   />
+  <LinkCard
+    title="AI assistants"
+    description="Connect your AI assistant over MCP and ask it what's left for today, to build a meal or to plan your week."
+    href="/nutria/guide/ai-assistants/"
+  />
 </CardGrid>
 
 <div class="nutria-disclaimer">
-  Nutria is a planning tool, not medical advice. If you manage your diet for a
-  health condition, follow your doctor or dietitian.
+  Nutria is a planning tool, not medical advice, and neither are suggestions
+  from an AI assistant connected to it. If you manage your diet for a health
+  condition, follow your doctor or dietitian.
 </div>
