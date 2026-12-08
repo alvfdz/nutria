@@ -6,16 +6,40 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 import { dbDateFromKey, todayKey } from "@/lib/calendar/week";
 import { getGoals } from "@/lib/goals/repository";
-import { filterIngredients } from "@/lib/ingredients/library";
-import { listIngredients } from "@/lib/ingredients/repository";
+import { buildIngredientName } from "@/lib/foodfacts/ingredient-name";
+import { MAX_SEARCH_QUERY_LENGTH, searchFoods } from "@/lib/foodfacts/search";
+import {
+  filterIngredients,
+  findSimilarIngredients,
+} from "@/lib/ingredients/library";
+import {
+  createIngredient,
+  listIngredients,
+} from "@/lib/ingredients/repository";
+import { ingredientSchema } from "@/lib/ingredients/schema";
+import { UnknownIngredientError } from "@/lib/meals/errors";
 import { filterMeals } from "@/lib/meals/library";
-import { listMeals } from "@/lib/meals/repository";
+import { createMeal, listMeals } from "@/lib/meals/repository";
+import { mealSchema } from "@/lib/meals/schema";
 import { getPlansForRange } from "@/lib/plan/repository";
 import packageJson from "../../../package.json";
 import { toAssistantBudget } from "./budget";
-import { toAssistantIngredient, toAssistantMeal } from "./library";
+import {
+  missingMacros,
+  OPEN_FOOD_FACTS_ATTRIBUTION,
+  recallFood,
+  rememberFoods,
+  toAssistantFood,
+} from "./foods";
+import {
+  describeIssues,
+  toAssistantIngredient,
+  toAssistantMeal,
+} from "./library";
 import { planRangeDays, planRangeError, toAssistantDay } from "./plan";
 import {
+  createMealInputShape,
+  createMealOutputShape,
   getBudgetOutputShape,
   getDayInputShape,
   getDayOutputShape,
@@ -26,6 +50,10 @@ import {
   listMealsInputShape,
   listMealsOutputShape,
   MAX_PLAN_RANGE_DAYS,
+  saveIngredientInputShape,
+  saveIngredientOutputShape,
+  searchFoodsInputShape,
+  searchFoodsOutputShape,
 } from "./schema";
 
 /** What AI assistants are told about Nutria when they connect. */
@@ -38,7 +66,10 @@ const INSTRUCTIONS =
   "meal counts as eaten only once the Owner ticks it. Today is the date on " +
   "Nutria's server, which every tool reports. Nutria recommends no targets: " +
   "report the Owner's own numbers, and suggest they set a Budget on the " +
-  "Goals page when there is none.";
+  "Goals page when there is none. Before saving an Ingredient or creating " +
+  "a Meal, check the Library for one that already fits; to save an " +
+  "Ingredient you don't have, prefer accurate macros from search_foods " +
+  "over guessed ones. Nothing an assistant does deletes from the Library.";
 
 /** What a plan tool says when the Owner has no Budget, so no Meal Slots. */
 const NO_BUDGET_TEXT =
@@ -52,6 +83,21 @@ const READ_ONLY = {
   idempotentHint: true,
   openWorldHint: false,
 } as const;
+
+/**
+ * The annotations of a tool that adds to the Owner's Library: it changes
+ * Nutria, but only adds, so it destroys nothing, and calling it twice adds
+ * twice.
+ */
+const ADDS_TO_LIBRARY = {
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: false,
+} as const;
+
+/** Products per `search_foods` page: enough to choose from, few enough to read. */
+const FOOD_SEARCH_LIMIT = 10;
 
 /**
  * A successful tool result: the structured output, with its JSON as the text
@@ -79,19 +125,48 @@ function toolError(text: string): CallToolResult {
 }
 
 /**
+ * Says which of a Meal's Ingredients aren't in the Owner's Library. Another
+ * Owner's Ingredient reads the same as one that doesn't exist.
+ *
+ * @param ids The ids not found; empty when the repository refused one
+ * without saying which.
+ * @returns The tool error's text, with what to do instead.
+ */
+function ingredientsNotFound(ids: string[]): string {
+  const which =
+    ids.length === 0
+      ? "one of its Ingredients was"
+      : `${ids.map((id) => `Ingredient ${id}`).join(", ")} ${ids.length === 1 ? "was" : "were"}`;
+
+  return (
+    `The Meal wasn't created: ${which} not found in the Owner's Library. ` +
+    "Use list_ingredients for the ids, or save_ingredient to add one."
+  );
+}
+
+/**
  * Builds the MCP server for one request, acting for one Owner. The endpoint
  * is stateless, so each request gets a fresh server; the Owner's id comes
  * from the request's access token and is closed over by every tool, which
  * scopes its reads and writes by it. No tool takes an Owner from its input.
  *
- * Tools, all read-only:
+ * Read-only tools:
  * - `get_budget`: the Budget and Meal Slots, with each slot's targets;
  * - `get_day`: one day's Planned meals per Meal Slot, with what is left of
  *   the day's and each slot's budget, as the Today page computes it;
  * - `get_plan`: the same for every day of a range of up to
  *   {@link MAX_PLAN_RANGE_DAYS} days;
  * - `list_meals`: the Meals, with their Ingredients, grams and macros;
- * - `list_ingredients`: the Ingredients, with their macros per 100 g.
+ * - `list_ingredients`: the Ingredients, with their macros per 100 g;
+ * - `search_foods`: Open Food Facts, through the same search as the app,
+ *   sharing its cache and the Owner's rate limit, with attribution.
+ *
+ * Tools that add to the Library, and never delete from it:
+ * - `save_ingredient`: an Ingredient typed in, or a product `search_foods`
+ *   returned, with the similar-named Ingredients already in the Library;
+ * - `create_meal`: a Meal from Ingredients of the Library and grams.
+ *
+ * Writes are validated with the same schemas as the app's forms.
  *
  * @param ownerId UUID of the Owner the access token was issued to.
  * @returns A server with every tool registered, not yet connected.
@@ -262,6 +337,229 @@ export function createMcpServer(ownerId: string): McpServer {
           ? `No Ingredients in the Owner's Library match "${query}".`
           : "No Ingredients in the Owner's Library yet.",
       );
+    },
+  );
+
+  server.registerTool(
+    "search_foods",
+    {
+      title: "Search Open Food Facts",
+      description:
+        "Searches Open Food Facts, a crowd-sourced food database, for " +
+        `products matching \`query\`, ${FOOD_SEARCH_LIMIT} at a time, with ` +
+        "their calories, protein, carbohydrates and fat per 100 g; a figure " +
+        "Open Food Facts lacks is null. Use it to find accurate macros for " +
+        "an Ingredient that isn't in the Library yet, rather than guessing " +
+        "them, then save one with save_ingredient and its " +
+        "openFoodFactsCode. The data is contributed by volunteers and can " +
+        "be wrong: show the Owner the figures before saving. Credit Open " +
+        "Food Facts, as `attribution` says, wherever you show the results. " +
+        "Searches share a per-Owner limit with the search in Nutria's app.",
+      inputSchema: searchFoodsInputShape,
+      outputSchema: searchFoodsOutputShape,
+      annotations: {
+        title: "Search Open Food Facts",
+        ...READ_ONLY,
+        openWorldHint: true,
+      },
+    },
+    async ({ query, page = 1 }) => {
+      const trimmed = query.trim();
+
+      if (!trimmed) {
+        return toolError("Say what to search for: the query is empty.");
+      }
+
+      if (trimmed.length > MAX_SEARCH_QUERY_LENGTH) {
+        return toolError(
+          `Keep the search to ${MAX_SEARCH_QUERY_LENGTH} characters or fewer.`,
+        );
+      }
+
+      const outcome = await searchFoods(
+        ownerId,
+        trimmed,
+        page,
+        FOOD_SEARCH_LIMIT,
+      );
+
+      switch (outcome.kind) {
+        case "rate-limited":
+          return toolError(
+            "Too many Open Food Facts searches for this Owner in the last " +
+              `minute. Wait and try again in ${outcome.retryAfterSeconds} s.`,
+          );
+        case "unavailable":
+          return toolError(
+            "Open Food Facts is unavailable right now. Try again later.",
+          );
+        case "unreachable":
+          return toolError("Could not reach Open Food Facts. Try again.");
+      }
+
+      rememberFoods(ownerId, outcome.data.results);
+      const results = outcome.data.results.map(toAssistantFood);
+      const structured = {
+        attribution: OPEN_FOOD_FACTS_ATTRIBUTION,
+        results,
+        page,
+        pages: outcome.data.pages ?? null,
+      };
+
+      if (results.length > 0) return ok(structured);
+
+      return ok(
+        structured,
+        `No Open Food Facts products match "${trimmed}". ` +
+          OPEN_FOOD_FACTS_ATTRIBUTION.text,
+      );
+    },
+  );
+
+  server.registerTool(
+    "save_ingredient",
+    {
+      title: "Save an Ingredient",
+      description:
+        "Saves an Ingredient to the Owner's Library. Check the Library " +
+        "first with list_ingredients and reuse an Ingredient that is " +
+        "already there. Either pass `openFoodFactsCode`, the code of a " +
+        "product search_foods returned in the last hour, to save it with " +
+        "Open Food Facts' macros (and optionally a `name`); a macro Open Food " +
+        "Facts lacks is saved as 0, as in Nutria's app, and listed in " +
+        "`savedAsZero`, so warn the Owner. Or type one in " +
+        "with a `name` and all four macros per 100 g, for a food Open Food " +
+        "Facts lacks. The same rules as Nutria's form apply. Nothing stops " +
+        "a duplicate: the answer lists `similarIngredients` already in the " +
+        "Library, so tell the Owner if one looks like the same food.",
+      inputSchema: saveIngredientInputShape,
+      outputSchema: saveIngredientOutputShape,
+      annotations: { title: "Save an Ingredient", ...ADDS_TO_LIBRARY },
+    },
+    async ({ openFoodFactsCode, name, ...macros }) => {
+      let candidate: Record<string, unknown> = { name, ...macros };
+      let savedAsZero: string[] = [];
+      let zeroNote = "";
+
+      if (openFoodFactsCode !== undefined) {
+        if (Object.values(macros).some((value) => value !== undefined)) {
+          return toolError(
+            "Pass either openFoodFactsCode, to use Open Food Facts' " +
+              "macros, or the four macros typed in, not both.",
+          );
+        }
+
+        const food = recallFood(ownerId, openFoodFactsCode);
+
+        if (!food) {
+          return toolError(
+            `No product ${openFoodFactsCode} among those search_foods ` +
+              "returned in the last hour. Find it with search_foods first, " +
+              "then save it by its openFoodFactsCode.",
+          );
+        }
+
+        // As the app's import does: a figure Open Food Facts lacks is saved
+        // as 0, and the assistant is told which, so it can warn the Owner.
+        savedAsZero = missingMacros(food);
+        const fromOpenFoodFacts = food.macrosPer100g;
+
+        if (savedAsZero.length > 0) {
+          zeroNote =
+            ` Open Food Facts has no ${savedAsZero.join(" or ")} for ` +
+            `${food.productName}, so ${savedAsZero.length === 1 ? "it was" : "they were"} ` +
+            "saved as 0. Tell the Owner, and suggest they correct it on " +
+            "Nutria's Ingredients page or tell you the right figures.";
+        }
+
+        candidate = {
+          name: name ?? buildIngredientName(food.productName, food.brand),
+          caloriesPer100g: fromOpenFoodFacts.caloriesPer100g ?? 0,
+          proteinPer100g: fromOpenFoodFacts.proteinPer100g ?? 0,
+          carbsPer100g: fromOpenFoodFacts.carbsPer100g ?? 0,
+          fatPer100g: fromOpenFoodFacts.fatPer100g ?? 0,
+        };
+      }
+
+      const parsed = ingredientSchema.safeParse(candidate);
+
+      if (!parsed.success) {
+        return toolError(
+          `The Ingredient wasn't saved: ${describeIssues(parsed.error.issues)}.`,
+        );
+      }
+
+      try {
+        const ingredient = await createIngredient(ownerId, parsed.data);
+        const similar = findSimilarIngredients(
+          ingredient.name,
+          await listIngredients(ownerId),
+          ingredient.id,
+        );
+
+        const structured = {
+          ingredient: toAssistantIngredient(ingredient),
+          similarIngredients: similar.map(toAssistantIngredient),
+          savedAsZero,
+        };
+
+        return ok(structured, JSON.stringify(structured) + zeroNote);
+      } catch (error) {
+        console.error("Could not save an assistant's Ingredient", error);
+        return toolError("The Ingredient couldn't be saved. Try again.");
+      }
+    },
+  );
+
+  server.registerTool(
+    "create_meal",
+    {
+      title: "Create a Meal",
+      description:
+        "Creates a Meal in the Owner's Library from a `name` and its " +
+        "Ingredients with grams. Check the Library first with list_meals " +
+        "for a Meal that already fits, and with list_ingredients for the " +
+        "Ingredients' ids; save a missing Ingredient with save_ingredient " +
+        "first. The same rules as Nutria's form apply. The answer is the " +
+        "Meal with its macros, computed from its Ingredients.",
+      inputSchema: createMealInputShape,
+      outputSchema: createMealOutputShape,
+      annotations: { title: "Create a Meal", ...ADDS_TO_LIBRARY },
+    },
+    async ({ name, ingredients }) => {
+      const owned = new Set(
+        (await listIngredients(ownerId)).map((ingredient) => ingredient.id),
+      );
+      const unknown = [
+        ...new Set(
+          ingredients
+            .map((item) => item.ingredientId)
+            .filter((id) => !owned.has(id)),
+        ),
+      ];
+
+      if (unknown.length > 0) return toolError(ingredientsNotFound(unknown));
+
+      const parsed = mealSchema.safeParse({ name, items: ingredients });
+
+      if (!parsed.success) {
+        return toolError(
+          `The Meal wasn't created: ${describeIssues(parsed.error.issues)}.`,
+        );
+      }
+
+      try {
+        return ok({
+          meal: toAssistantMeal(await createMeal(ownerId, parsed.data)),
+        });
+      } catch (error) {
+        if (error instanceof UnknownIngredientError) {
+          return toolError(ingredientsNotFound([]));
+        }
+
+        console.error("Could not create an assistant's Meal", error);
+        return toolError("The Meal couldn't be created. Try again.");
+      }
     },
   );
 

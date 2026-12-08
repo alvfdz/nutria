@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   filterIngredients,
+  findSimilarIngredients,
   formatMealList,
   sortIngredients,
 } from "@/lib/ingredients/library";
@@ -98,5 +99,115 @@ describe("formatMealList", () => {
     [["A", "B", "C", "D", "E"], "A, B, C and 2 more"],
   ])("formats %j", (meals, expected) => {
     expect(formatMealList(meals)).toBe(expected);
+  });
+});
+
+describe("findSimilarIngredients", () => {
+  const breast = makeIngredient({ id: "breast", name: "Chicken breast, raw" });
+  const thigh = makeIngredient({ id: "thigh", name: "Chicken thigh" });
+  const yogurt = makeIngredient({ id: "yogurt", name: "Greek yogurt (Fage)" });
+  const oil = makeIngredient({ id: "oil", name: "Olive oil (Fage)" });
+  const rice = makeIngredient({ id: "rice", name: "Rice" });
+  const library = [breast, thigh, yogurt, oil, rice, ham];
+
+  test("finds a name whose words the other holds, either way round", () => {
+    expect(names(findSimilarIngredients("rice", library))).toEqual(["Rice"]);
+    expect(
+      names(findSimilarIngredients("Brown rice, cooked", library)),
+    ).toEqual(["Rice"]);
+  });
+
+  test("ignores case, accents and plurals", () => {
+    expect(names(findSimilarIngredients("CHICKEN BREASTS", library))).toEqual([
+      "Chicken breast, raw",
+    ]);
+    expect(names(findSimilarIngredients("Jamon serrano", library))).toEqual([
+      "Jamón",
+    ]);
+  });
+
+  test("leaves out names that share only some words", () => {
+    expect(findSimilarIngredients("Chicken wings", library)).toEqual([]);
+    expect(
+      findSimilarIngredients("Leche entera", [
+        makeIngredient({ name: "Leche semidesnatada" }),
+      ]),
+    ).toEqual([]);
+  });
+
+  test("still finds a one-word name inside a longer one", () => {
+    const chocolate = makeIngredient({ name: "Milk chocolate" });
+
+    expect(findSimilarIngredients("Milk", [chocolate])).toEqual([chocolate]);
+  });
+
+  test("ignores the brand in parentheses", () => {
+    expect(names(findSimilarIngredients("Greek yogurt", library))).toEqual([
+      "Greek yogurt (Fage)",
+    ]);
+    expect(names(findSimilarIngredients("Butter (Fage)", library))).toEqual([]);
+  });
+
+  test("ignores short and filler words", () => {
+    expect(names(findSimilarIngredients("Raw rice", library))).toEqual([
+      "Rice",
+    ]);
+    expect(
+      names(findSimilarIngredients("Oat milk with sugar, raw", library)),
+    ).toEqual([]);
+  });
+
+  test("matches names made only of short or filler words when they are the same", () => {
+    const tea = makeIngredient({ id: "tea", name: "Té" });
+
+    expect(findSimilarIngredients("te", [tea, rice])).toEqual([tea]);
+    expect(findSimilarIngredients("Raw", [tea, rice])).toEqual([]);
+  });
+
+  test("puts the closest names first, then keeps library order", () => {
+    const honey = makeIngredient({
+      id: "honey",
+      name: "Greek yogurt with honey",
+    });
+    const plain = makeIngredient({ id: "plain", name: "Yogurt" });
+    const fage = makeIngredient({ id: "fage", name: "Greek yogurt (Fage)" });
+
+    expect(
+      names(findSimilarIngredients("Greek yogurt", [honey, plain, fage])),
+    ).toEqual(["Greek yogurt (Fage)", "Greek yogurt with honey", "Yogurt"]);
+  });
+
+  test("leaves out the ingredient it names by id", () => {
+    const twin = makeIngredient({ id: "twin", name: "Chicken thigh" });
+
+    expect(
+      findSimilarIngredients("Chicken thigh", [thigh, twin], "thigh"),
+    ).toEqual([twin]);
+  });
+
+  test("never matches a name that is only a brand", () => {
+    const branded = makeIngredient({ id: "branded", name: "(Fage)" });
+
+    expect(findSimilarIngredients("Rice", [branded, rice])).toEqual([rice]);
+  });
+
+  test("finds nothing for a blank name", () => {
+    expect(findSimilarIngredients("  ", library)).toEqual([]);
+  });
+
+  test("returns at most five", () => {
+    const many = Array.from({ length: 8 }, (_, index) =>
+      makeIngredient({ id: `egg-${index}`, name: `Egg ${index}` }),
+    );
+
+    const similar = findSimilarIngredients("Eggs", many);
+
+    expect(similar.map(({ id }) => id)).toEqual([
+      "egg-0",
+      "egg-1",
+      "egg-2",
+      "egg-3",
+      "egg-4",
+    ]);
   });
 });

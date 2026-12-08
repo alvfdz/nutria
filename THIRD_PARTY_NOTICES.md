@@ -55,7 +55,7 @@ These aren't included in this repository; Nutria fetches their data at runtime.
 ### Open Food Facts
 
 - **Source:** <https://world.openfoodfacts.org>
-- **Used for:** food search results, and the products users import into their own library
+- **Used for:** food search results, in the app and through AI assistants' `search_foods` tool, and the products users import into their own library
 - **License and terms:** see [Food data](README.md#food-data) in the README
 
 ## Desktop app
