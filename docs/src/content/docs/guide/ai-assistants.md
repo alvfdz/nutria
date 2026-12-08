@@ -39,7 +39,7 @@ A connected assistant can change your plan, under the same rules as the [Calenda
 - **Tick or untick one of today's Planned meals** ("I ate lunch"). Only ticked meals count as eaten.
 - **Swap a meal** ("I had pasta instead"): the assistant removes the Planned meal and plans the other Meal in its place, then ticks it if you've eaten it.
 
-Days before today are locked, whoever is asking. When the assistant asks for something the rules don't allow, such as ticking tomorrow's breakfast or planning on a past day, Nutria refuses and tells it why, so it can explain or try something else.
+Days before today are locked, whoever is asking.
 
 "Today" is the date on the computer that runs Nutria, the same as in the app, even when your assistant is somewhere else in the world.
 
