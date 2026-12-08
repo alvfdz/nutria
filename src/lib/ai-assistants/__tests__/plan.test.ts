@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  planChangeRefusal,
   planRangeError,
   planRangeDays,
   toAssistantDay,
@@ -9,6 +10,13 @@ import {
   assistantDaySchema,
   MAX_PLAN_RANGE_DAYS,
 } from "@/lib/ai-assistants/schema";
+import {
+  PlanDayPassedError,
+  PlannedMealEatenError,
+  PlannedMealNotFoundError,
+  PlannedMealNotTodayError,
+  PlanTargetNotFoundError,
+} from "@/lib/plan/errors";
 import { summarizeDay } from "@/lib/plan/today";
 import { buildDay } from "@/lib/plan/views";
 import {
@@ -312,5 +320,55 @@ describe("planRangeDays", () => {
 
   test("lists one day for a one-day range", () => {
     expect(planRangeDays(TODAY, TODAY)).toEqual([TODAY]);
+  });
+});
+
+describe("planChangeRefusal", () => {
+  const today = "2026-10-13";
+
+  test("names the passed day and today for a locked day", () => {
+    const text = planChangeRefusal(new PlanDayPassedError("2026-10-12"), today);
+
+    expect(text).toContain("2026-10-12 has passed");
+    expect(text).toContain(`today (${today}) or later`);
+  });
+
+  test("names the meal's day and today when it can't be ticked", () => {
+    const text = planChangeRefusal(
+      new PlannedMealNotTodayError("2026-10-14"),
+      today,
+    );
+
+    expect(text).toContain("on 2026-10-14");
+    expect(text).toContain(`today's (${today})`);
+  });
+
+  test("points at the plan for an unknown Planned meal, without its id", () => {
+    const text = planChangeRefusal(new PlannedMealNotFoundError("abc"), today);
+
+    expect(text).toContain("no Planned meal with that id");
+    expect(text).toContain("get_day");
+    expect(text).not.toContain("abc");
+  });
+
+  test.each([
+    ["meal", "no Meal with that id", "list_meals"],
+    ["slot", "no Meal Slot with that id", "get_day"],
+  ] as const)("points the way for an unknown %s", (target, what, where) => {
+    const text = planChangeRefusal(
+      new PlanTargetNotFoundError(target, "abc"),
+      today,
+    );
+
+    expect(text).toContain(what);
+    expect(text).toContain(where);
+  });
+
+  test.each([
+    ["another plan error", new PlannedMealEatenError("abc")],
+    ["any other error", new Error("database down")],
+    ["a thrown value", "oops"],
+  ])("leaves %s to the caller", (_label, error) => {
+    expect(planChangeRefusal(error, today)).toBeNull();
   });
 });

@@ -93,7 +93,7 @@ describe("assignMealAction", () => {
   );
 
   test("plans the meal and echoes its name back", async () => {
-    vi.mocked(assignMeal).mockResolvedValue(undefined);
+    vi.mocked(assignMeal).mockResolvedValue("plan-meal-1");
 
     const state = await assignMealAction(
       initialAssignMealState,
@@ -116,7 +116,7 @@ describe("assignMealAction", () => {
   });
 
   test("echoes an empty name when the submission carries none", async () => {
-    vi.mocked(assignMeal).mockResolvedValue(undefined);
+    vi.mocked(assignMeal).mockResolvedValue("plan-meal-1");
 
     const state = await assignMealAction(
       initialAssignMealState,

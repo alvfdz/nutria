@@ -21,7 +21,7 @@ export const SUPPORTED_SCOPES = [NUTRIA_SCOPE, OFFLINE_ACCESS_SCOPE] as const;
  */
 export const SCOPE_ABILITIES: Readonly<Record<string, string>> = {
   [NUTRIA_SCOPE]:
-    "Read your Budget, Library and plan, and add Ingredients and Meals to your Library",
+    "Read your Budget, Library and plan, add Ingredients and Meals to your Library, and change your plan",
   [OFFLINE_ACCESS_SCOPE]:
     "Stay connected without asking you to sign in again, until it goes unused for 90 days",
 };

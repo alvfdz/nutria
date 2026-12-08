@@ -27,7 +27,10 @@ function renderForm(
       clientName="Claude"
       clientUri="https://claude.ai"
       returnHost="claude.ai"
-      abilities={["Read your Budget, Library and plan", "Stay connected"]}
+      abilities={[
+        "Read your Budget, Library and plan, add Ingredients and Meals to your Library, and change your plan",
+        "Stay connected",
+      ]}
       ownerEmail="owner@example.com"
       {...overrides}
     />,
@@ -54,7 +57,10 @@ describe("ConsentForm", () => {
     ).toBeVisible();
     expect(
       screen.getAllByRole("listitem").map((item) => item.textContent),
-    ).toEqual(["Read your Budget, Library and plan", "Stay connected"]);
+    ).toEqual([
+      "Read your Budget, Library and plan, add Ingredients and Meals to your Library, and change your plan",
+      "Stay connected",
+    ]);
   });
 
   test("says where the data goes and where the browser returns", () => {

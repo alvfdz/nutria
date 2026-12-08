@@ -213,9 +213,13 @@ describe("annotations", () => {
 
     const { tools } = await client.listTools();
 
-    expect(tools.filter(({ name }) => /delete|remove/.test(name))).toHaveLength(
-      0,
-    );
+    // remove_planned_meal takes a Planned meal off the plan; its Meal stays
+    // in the Library. Any other tool that deletes or removes is a new one.
+    expect(
+      tools
+        .filter(({ name }) => /delete|remove/.test(name))
+        .map(({ name }) => name),
+    ).toEqual(["remove_planned_meal"]);
   });
 });
 

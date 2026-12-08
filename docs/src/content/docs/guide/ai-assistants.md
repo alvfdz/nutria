@@ -1,11 +1,11 @@
 ---
 title: Connect an AI assistant
-description: Let an AI assistant read your Nutria data and build your Library over MCP.
+description: Let an AI assistant read your Nutria data, build your Library and change your plan over MCP.
 sidebar:
   order: 8
 ---
 
-Nutria has an [MCP](https://modelcontextprotocol.io) endpoint, so an AI assistant that supports MCP can read your data and answer questions such as "what do I still need to eat today?" or "what's on my plan this week?", and build your Library for you: "suggest a meal with these four ingredients and create it". Nutria runs no AI itself: you bring your own assistant.
+Nutria has an [MCP](https://modelcontextprotocol.io) endpoint, so an AI assistant that supports MCP can read your data and answer questions such as "what do I still need to eat today?" or "what's on my plan this week?". It can also build your Library for you ("suggest a meal with these four ingredients and create it") and change your plan when you ask it to "schedule my week" or tell it "I ate lunch". Nutria runs no AI itself: you bring your own assistant.
 
 ## What an assistant can read
 
@@ -28,6 +28,18 @@ A connected assistant can add, but never delete or edit:
 - **Meals**, from Ingredients already in your Library and their grams.
 
 The same rules as the forms in the app apply, such as a name of at most 80 characters and no negative macros. When something breaks a rule, the assistant is told why, so it can fix it or ask you. Assistants are asked to check your Library before adding anything. It can't change your Budget or your Meal Slots.
+
+## What an assistant can change in your plan
+
+A connected assistant can change your plan, under the same rules as the [Calendar](/nutria/guide/calendar/) and [Today](/nutria/guide/today/) pages:
+
+- **Plan a Meal** from your Library into a Meal Slot, on today or a later day ("schedule my week").
+- **Move a Planned meal** to another day or Meal Slot ("move Thursday's dinner to Friday"). The day it leaves and the day it lands on must both be today or later. A meal moved off today is unticked.
+- **Remove a Planned meal** from today or a later day. The Meal stays in your Library. Removing is marked as a destructive action, so assistants that support it ask you before they go ahead.
+- **Tick or untick one of today's Planned meals** ("I ate lunch"). Only ticked meals count as eaten.
+- **Swap a meal** ("I had pasta instead"): the assistant removes the Planned meal and plans the other Meal in its place, then ticks it if you've eaten it.
+
+Days before today are locked, whoever is asking.
 
 "Today" is the date on the computer that runs Nutria, the same as in the app, even when your assistant is somewhere else in the world.
 
