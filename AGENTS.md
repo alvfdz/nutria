@@ -33,7 +33,7 @@ Nutria is MIT-licensed. Check the license and terms before adding a package, cop
 
 - **Stop and ask** before adding anything copyleft or non-commercial (GPL, AGPL, SSPL, CC BY-NC…), unlicensed, or with terms you can't confirm.
 - **Copied code, assets and external data sources** get an entry in `THIRD_PARTY_NOTICES.md` in the same change. External services and data also need the attribution their terms require, in the README's License section and, where users see the data, in the UI.
-- **No third-party logos or brand names** without permission. One exception: a setup guide may name a client (such as an AI assistant) in plain text, never with its logo, where its steps differ by client. The README and the documentation home page stay vendor-neutral.
+- **No third-party logos or brand names** without permission.
 
 ## Working style
 

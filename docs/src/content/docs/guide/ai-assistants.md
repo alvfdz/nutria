@@ -71,26 +71,15 @@ Once allowed, the assistant stays connected without asking you to sign in again,
 
 This relies on the assistant asking to stay signed in (the `offline_access` permission), which Nutria offers and most assistants request. One that doesn't has to come back to Nutria about once an hour, and as soon as you sign out. If you're signed in, it gets through without showing you anything; if not, you're asked to sign in again.
 
-### Steps by assistant
+### What your assistant asks for
 
-Assistants rename their menus often, so if a step doesn't match what you see, look in the assistant's own help for adding a remote MCP server. Replace `https://nutria.example.com/api/mcp` with your [MCP URL](#the-mcp-url).
+Where and how to add a remote MCP server depends on the assistant: see its own help. Whatever it calls them, give it these:
 
-- **ChatGPT**: in **Settings → Apps**, add a custom MCP server or app. Some plans first need **Developer mode**, under **Advanced settings**. Paste the MCP URL and choose **OAuth** as the authentication. It runs in the cloud, so your instance needs a [public HTTPS address](#where-it-works).
-- **Claude.ai** (and the Claude desktop and mobile apps): under **Connectors**, choose **Add custom connector**, paste the MCP URL, then **Connect**. On Team and Enterprise plans an organization owner adds the connector first. It runs in the cloud, so your instance needs a [public HTTPS address](#where-it-works).
-- **Claude Code**: add the server, then run `/mcp` inside Claude Code and choose it to sign in:
+- **URL**: your [MCP URL](#the-mcp-url).
+- **Transport**: Streamable HTTP, sometimes just called HTTP. Nutria doesn't support the older SSE transport.
+- **Authentication**: OAuth. There's no key, token or client ID to enter: leave those fields empty.
 
-  ```bash
-  claude mcp add --transport http nutria https://nutria.example.com/api/mcp
-  ```
-
-- **Codex** (command line): add the server, then sign in:
-
-  ```bash
-  codex mcp add nutria --url https://nutria.example.com/api/mcp
-  codex mcp login nutria
-  ```
-
-- **Any other MCP client**: add a remote server using Streamable HTTP (sometimes just called HTTP) at the MCP URL, with OAuth sign-in. Nutria doesn't speak the older SSE transport.
+An assistant that runs in the cloud also needs your instance on a [public HTTPS address](#where-it-works).
 
 ## Connected apps
 
