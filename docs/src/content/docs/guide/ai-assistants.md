@@ -71,6 +71,27 @@ Once allowed, the assistant stays connected without asking you to sign in again,
 
 This relies on the assistant asking to stay signed in (the `offline_access` permission), which Nutria offers and most assistants request. One that doesn't has to come back to Nutria about once an hour, and as soon as you sign out. If you're signed in, it gets through without showing you anything; if not, you're asked to sign in again.
 
+### Steps by assistant
+
+Assistants rename their menus often, so if a step doesn't match what you see, look in the assistant's own help for adding a remote MCP server. Replace `https://nutria.example.com/api/mcp` with your [MCP URL](#the-mcp-url).
+
+- **ChatGPT**: in **Settings → Apps**, add a custom MCP server or app. Some plans first need **Developer mode**, under **Advanced settings**. Paste the MCP URL and choose **OAuth** as the authentication. It runs in the cloud, so your instance needs a [public HTTPS address](#where-it-works).
+- **Claude.ai** (and the Claude desktop and mobile apps): under **Connectors**, choose **Add custom connector**, paste the MCP URL, then **Connect**. On Team and Enterprise plans an organization owner adds the connector first. It runs in the cloud, so your instance needs a [public HTTPS address](#where-it-works).
+- **Claude Code**: add the server, then run `/mcp` inside Claude Code and choose it to sign in:
+
+  ```bash
+  claude mcp add --transport http nutria https://nutria.example.com/api/mcp
+  ```
+
+- **Codex** (command line): add the server, then sign in:
+
+  ```bash
+  codex mcp add nutria --url https://nutria.example.com/api/mcp
+  codex mcp login nutria
+  ```
+
+- **Any other MCP client**: add a remote server using Streamable HTTP (sometimes just called HTTP) at the MCP URL, with OAuth sign-in. Nutria doesn't speak the older SSE transport.
+
 ## Connected apps
 
 Every assistant you allowed is listed under **Connected apps** on the [Account](/nutria/guide/account/) page, with when you connected it and when it was last used. "Last used" is accurate to within an hour.
@@ -87,7 +108,7 @@ Only assistants you allowed appear. An assistant that registered with Nutria but
 
 ## Where it works
 
-- **Assistants that run in the cloud** (web and mobile apps) reach your instance over the internet, so it must be on a **public HTTPS address**. An instance on your home network or on `localhost` is out of their reach. See [Reverse proxy](/nutria/deployment/reverse-proxy/) to serve it over HTTPS. Nutria ships no tunnel.
+- **Assistants that run in the cloud** (web and mobile apps) reach your instance over the internet, so it must be on a **public HTTPS address**. An instance on your home network or on `localhost` is out of their reach. See [Reverse proxy](/nutria/deployment/reverse-proxy/) to serve it over HTTPS. The MCP endpoint needs no proxy setting of its own, not even to turn off response buffering. Nutria ships no tunnel.
 - **Assistants that run on your own computer** (command-line and desktop MCP clients) can use any address that computer can reach, `http://localhost:3000/api/mcp` included.
 
 ### Desktop app
