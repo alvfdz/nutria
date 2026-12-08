@@ -160,3 +160,168 @@ button.sl-menu-button:has(~ :popover-open) {
   color: var(--sl-color-white);
   font-weight: 600;
 }
+
+/*
+ * Home page backdrop: a faint dot grid behind the hero, kept clear around the
+ * otter, with waves that spread out from it by turning the dots green. It
+ * stays above the screenshot. CSS only; reduced motion keeps the grid and
+ * removes the waves.
+ */
+@property --nutria-wave-1 {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --nutria-wave-2 {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --nutria-wave-1-alpha {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --nutria-wave-2-alpha {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+[data-has-hero] .main-frame {
+  overflow-x: clip;
+}
+
+/*
+ * The otter's size and centre, in the coordinates of the backdrop, which
+ * spans the viewport's width and starts 2rem above the hero. On phones the
+ * otter sits on top of the hero.
+ */
+.hero {
+  --nutria-otter-size: min(70cqw, 20rem);
+  --nutria-otter-x: 50%;
+  --nutria-otter-y: calc(2rem + var(--nutria-otter-size) * 0.578);
+  --nutria-dot-gap: 1.5rem;
+  --nutria-wave-width: 4.5rem;
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+}
+
+/* On wider screens the otter is in the right column, centred vertically. */
+@media (min-width: 50rem) {
+  .hero {
+    --nutria-otter-size: min(35cqw, 25rem);
+    --nutria-otter-x: calc(50vw + 32.4cqw);
+    --nutria-otter-y: calc(50% + 1rem);
+  }
+}
+
+.hero::before,
+.hero::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset-block: -2rem 0;
+  inset-inline: calc(50% - 50vw);
+  background-size: var(--nutria-dot-gap) var(--nutria-dot-gap);
+  background-position: center top;
+  pointer-events: none;
+  mask-composite: intersect;
+}
+
+/* The grid: clear around the otter, fading out at the edges. */
+.hero::before {
+  background-image: radial-gradient(
+    circle,
+    var(--sl-color-gray-5) 1px,
+    transparent 1.5px
+  );
+  mask-image:
+    radial-gradient(
+      circle at var(--nutria-otter-x) var(--nutria-otter-y),
+      transparent calc(var(--nutria-otter-size) * 0.55),
+      #000 calc(var(--nutria-otter-size) * 0.7)
+    ),
+    radial-gradient(ellipse 50% 50% at 50% 50%, #000 40%, transparent 100%);
+}
+
+/*
+ * The waves: the same grid in the accent, seen only through two moving rings.
+ * The animations move a plain 0-1 progress, never a length built from other
+ * variables: Firefox jumps between such keyframes instead of easing them.
+ */
+.hero::after {
+  --nutria-wave-1-radius: calc(
+    var(--nutria-otter-size) * (0.5 + 1.1 * var(--nutria-wave-1))
+  );
+  --nutria-wave-2-radius: calc(
+    var(--nutria-otter-size) * (0.5 + 1.1 * var(--nutria-wave-2))
+  );
+  background-image: radial-gradient(
+    circle,
+    var(--sl-color-accent) 2px,
+    color-mix(in srgb, var(--sl-color-accent) 35%, transparent) 3px,
+    transparent 6px
+  );
+  mask-image:
+    radial-gradient(
+      circle at var(--nutria-otter-x) var(--nutria-otter-y),
+      transparent calc(var(--nutria-otter-size) * 0.55),
+      #000 calc(var(--nutria-otter-size) * 0.7)
+    ),
+    radial-gradient(ellipse 50% 50% at 50% 50%, #000 40%, transparent 100%),
+    radial-gradient(
+      circle at var(--nutria-otter-x) var(--nutria-otter-y),
+      transparent calc(var(--nutria-wave-1-radius) - var(--nutria-wave-width)),
+      rgb(0 0 0 / var(--nutria-wave-1-alpha)) var(--nutria-wave-1-radius),
+      transparent calc(var(--nutria-wave-1-radius) + var(--nutria-wave-width))
+    ),
+    radial-gradient(
+      circle at var(--nutria-otter-x) var(--nutria-otter-y),
+      transparent calc(var(--nutria-wave-2-radius) - var(--nutria-wave-width)),
+      rgb(0 0 0 / var(--nutria-wave-2-alpha)) var(--nutria-wave-2-radius),
+      transparent calc(var(--nutria-wave-2-radius) + var(--nutria-wave-width))
+    );
+  mask-composite: intersect, intersect, add;
+  animation:
+    nutria-wave-1 12s cubic-bezier(0.3, 0.5, 0.6, 1) infinite,
+    nutria-wave-2 12s cubic-bezier(0.3, 0.5, 0.6, 1) -6s infinite;
+}
+
+@keyframes nutria-wave-1 {
+  0% {
+    --nutria-wave-1: 0;
+    --nutria-wave-1-alpha: 0;
+  }
+  20% {
+    --nutria-wave-1-alpha: 1;
+  }
+  100% {
+    --nutria-wave-1: 1;
+    --nutria-wave-1-alpha: 0;
+  }
+}
+
+@keyframes nutria-wave-2 {
+  0% {
+    --nutria-wave-2: 0;
+    --nutria-wave-2-alpha: 0;
+  }
+  20% {
+    --nutria-wave-2-alpha: 1;
+  }
+  100% {
+    --nutria-wave-2: 1;
+    --nutria-wave-2-alpha: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero::after {
+    display: none;
+  }
+}
