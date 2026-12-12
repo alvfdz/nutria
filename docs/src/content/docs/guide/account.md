@@ -20,7 +20,7 @@ The top of the page shows the name and email you're signed in as. Below, each se
 
 ![The Backup row on the Account page](../../../assets/screenshots/account-backup.png)
 
-**Download a backup** saves a file named `nutria-backup-YYYY-MM-DD.json`, dated the day you made it. It holds:
+**Download a backup** saves a file named `nutria-backup-YYYY-MM-DD.json`, dated the day you made it (by the server's clock; on the desktop app, your computer's). It holds:
 
 - your Library: every ingredient with its macros, and every meal with its ingredients, quantities and order;
 - your Budget: the calorie target, the macro split and the meal slots in order;

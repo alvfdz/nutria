@@ -1,4 +1,5 @@
 import { toDateKey } from "@/lib/calendar/week";
+import { BackupReferenceError } from "./errors";
 import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
@@ -27,12 +28,12 @@ function localIds(ids: string[], prefix: string): Map<string, string> {
  * @param id The database id referred to.
  * @param what Which reference this is, for the error message.
  * @returns The file-local id.
- * @throws Error when the referred record is not in the Backup.
+ * @throws {BackupReferenceError} When the referred record is not in the Backup.
  */
 function resolve(ids: Map<string, string>, id: string, what: string): string {
   const local = ids.get(id);
   if (local === undefined) {
-    throw new Error(`${what} outside the Backup`);
+    throw new BackupReferenceError(what);
   }
 
   return local;
@@ -51,8 +52,9 @@ function resolve(ids: Map<string, string>, id: string, what: string): string {
  * @param meta.createdAt When the Backup is made.
  * @param meta.appVersion The running Nutria release.
  * @returns The Backup, ready for `JSON.stringify`.
- * @throws Error when a Meal item or Planned meal points at a record the
- *   source doesn't hold, which would make the Backup impossible to Restore.
+ * @throws {BackupReferenceError} When a Meal item or Planned meal points at
+ *   a record the source doesn't hold, which would make the Backup impossible
+ *   to Restore.
  */
 export function writeBackup(
   source: BackupSource,
@@ -77,9 +79,15 @@ export function writeBackup(
     version: BACKUP_VERSION,
     createdAt: meta.createdAt.toISOString(),
     appVersion: meta.appVersion,
+    // Fields are listed one by one, so nothing the source happens to carry
+    // beyond the format can slip into the file.
     ingredients: source.ingredients.map((ingredient) => ({
-      ...ingredient,
       id: resolve(ingredientIds, ingredient.id, "Ingredient"),
+      name: ingredient.name,
+      caloriesPer100g: ingredient.caloriesPer100g,
+      proteinPer100g: ingredient.proteinPer100g,
+      carbsPer100g: ingredient.carbsPer100g,
+      fatPer100g: ingredient.fatPer100g,
     })),
     meals: source.meals.map((meal) => ({
       id: resolve(mealIds, meal.id, "Meal"),
@@ -122,7 +130,8 @@ export function writeBackup(
  * @param slotIds The Meal Slots' file-local ids.
  * @param slotOrder The Meal Slots' ids, in dining order.
  * @returns The Planned meals as the file holds them.
- * @throws Error when one points at a Meal or Meal Slot not in the Backup.
+ * @throws {BackupReferenceError} When one points at a Meal or Meal Slot not
+ *   in the Backup.
  */
 function writePlannedMeals(
   plannedMeals: BackupSource["plannedMeals"],

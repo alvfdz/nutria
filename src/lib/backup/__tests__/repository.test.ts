@@ -39,13 +39,15 @@ beforeEach(() => {
 });
 
 describe("readBackupSource", () => {
-  test("reads everything in one repeatable-read transaction, so the Backup is one moment", async () => {
+  test("reads everything in one repeatable-read transaction, with room for a long history", async () => {
     await readBackupSource(testUser.id);
 
     expect(connection).toHaveBeenCalledOnce();
     expect(prisma.$transaction).toHaveBeenCalledOnce();
     expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+      maxWait: 10_000,
+      timeout: 60_000,
     });
   });
 

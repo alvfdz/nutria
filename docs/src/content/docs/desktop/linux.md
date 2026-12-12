@@ -51,14 +51,14 @@ Your meals, ingredients and plans live in one folder in your home:
 ~/.var/app/io.github.alvfdz.Nutria
 ```
 
-To back them up, close Nutria and copy that folder somewhere safe. To restore a backup, close Nutria and put the folder back.
+To keep a copy of your data, download a [Backup](/nutria/guide/account/#backup) from the Account page. To copy everything, account included, close Nutria and copy that folder somewhere safe; to go back to that copy, close Nutria and put the folder back.
 
 ## Updating
 
 The app doesn't update itself. To move to a newer release, download its `.flatpak` file and install it the same way: it replaces the version you have and keeps your data.
 
 :::caution[Updates only go forward]
-A newer version may change how your data is stored, and an older version can't open it afterwards. Back up the data folder before updating if you might want to go back.
+A newer version may change how your data is stored, and an older version can't open it afterwards. Download a [Backup](/nutria/guide/account/#backup) before updating, and copy the data folder too if you might want to go back to the older version.
 :::
 
 ## Uninstalling

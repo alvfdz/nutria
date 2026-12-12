@@ -17,3 +17,7 @@ export type BackupDownloadState =
       /** Message shown under the button. */
       formError: string;
     };
+
+/** What the Owner is told when a Backup can't be made or saved. */
+export const BACKUP_DOWNLOAD_FAILED =
+  "The backup could not be made. Please try again.";

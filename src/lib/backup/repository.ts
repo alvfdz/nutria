@@ -7,6 +7,13 @@ import { keyFromDbDate } from "@/lib/calendar/week";
 import { getPrisma } from "@/lib/db/prisma";
 import type { BackupSource } from "./types";
 
+/**
+ * How long the read may wait for a connection and then run, in ms. Wider than
+ * Prisma's defaults (2 s and 5 s), since it reads every Planned meal ever
+ * made, possibly on a small server or the desktop's single connection.
+ */
+const READ_LIMITS = { maxWait: 10_000, timeout: 60_000 };
+
 /** Oldest first, with the id breaking ties, so the order is stable. */
 const oldestFirst = [{ createdAt: "asc" as const }, { id: "asc" as const }];
 
@@ -86,6 +93,9 @@ export async function readBackupSource(userId: string): Promise<BackupSource> {
         })),
       };
     },
-    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+      ...READ_LIMITS,
+    },
   );
 }

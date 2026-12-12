@@ -7,7 +7,10 @@ import type { ConnectedAppRevokeState } from "@/lib/ai-assistants/form-state";
 import { revokeConnectedApp } from "@/lib/ai-assistants/repository";
 import { requireUser } from "@/lib/auth/session";
 import { backupFileName, writeBackup } from "@/lib/backup/format";
-import type { BackupDownloadState } from "@/lib/backup/form-state";
+import {
+  BACKUP_DOWNLOAD_FAILED,
+  type BackupDownloadState,
+} from "@/lib/backup/form-state";
 import { readBackupSource } from "@/lib/backup/repository";
 import packageJson from "../../../../package.json";
 
@@ -62,9 +65,6 @@ export async function revokeConnectedAppAction(
   }
 }
 
-/** What a failed Backup download tells the Owner. */
-const BACKUP_FAILED = "The backup could not be made. Please try again.";
-
 /**
  * Makes a Backup of the signed-in Owner's Library, Budget and Planned meals,
  * from the download button on the account page, which saves the returned
@@ -94,6 +94,6 @@ export async function downloadBackupAction(): Promise<BackupDownloadState> {
   } catch (error) {
     console.error("Could not make the Backup", error);
 
-    return { status: "error", formError: BACKUP_FAILED };
+    return { status: "error", formError: BACKUP_DOWNLOAD_FAILED };
   }
 }

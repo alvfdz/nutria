@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { BackupReferenceError } from "@/lib/backup/errors";
 import { backupFileName, writeBackup } from "@/lib/backup/format";
 import type { BackupSource } from "@/lib/backup/types";
 
@@ -270,6 +271,26 @@ describe("writeBackup", () => {
     ]);
   });
 
+  test("writes only the format's fields, whatever else the source carries", () => {
+    const [oats] = source().ingredients;
+    const backup = writeBackup(
+      source({
+        ingredients: [{ ...oats, userId: "user-1" } as typeof oats],
+        meals: [],
+      }),
+      meta,
+    );
+
+    expect(Object.keys(backup.ingredients[0]).sort()).toEqual([
+      "caloriesPer100g",
+      "carbsPer100g",
+      "fatPer100g",
+      "id",
+      "name",
+      "proteinPer100g",
+    ]);
+  });
+
   test("round-trips through JSON unchanged", () => {
     const backup = writeBackup(source(), meta);
 
@@ -290,7 +311,7 @@ describe("writeBackup", () => {
         }),
         meta,
       ),
-    ).toThrow("Meal item points at an Ingredient outside the Backup");
+    ).toThrow(new BackupReferenceError("Meal item points at an Ingredient"));
   });
 
   test("refuses a Planned meal whose Meal or Meal Slot is not in the file", () => {
@@ -307,7 +328,7 @@ describe("writeBackup", () => {
         source({ plannedMeals: [{ ...planned, mealId: "missing" }] }),
         meta,
       ),
-    ).toThrow("Planned meal points at a Meal outside the Backup");
+    ).toThrow(BackupReferenceError);
     expect(() =>
       writeBackup(source({ budget: null, plannedMeals: [planned] }), meta),
     ).toThrow("Planned meal points at a Meal Slot outside the Backup");

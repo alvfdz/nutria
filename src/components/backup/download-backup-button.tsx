@@ -8,16 +8,24 @@ import { downloadBackupAction } from "@/app/(app)/account/actions";
 import { StatusLine } from "@/components/status-line";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { BACKUP_DOWNLOAD_FAILED } from "@/lib/backup/form-state";
 import { ICON_STROKE } from "@/lib/design-system";
 
-/** What the Owner sees when the Backup can't be made or fetched. */
-const BACKUP_FAILED = "The backup could not be made. Please try again.";
+/**
+ * How long the file's temporary URL outlives the click, in ms. Some browsers
+ * (Firefox, Safari) fetch it after `click()` returns, so revoking at once
+ * can cancel the download.
+ */
+const REVOKE_DELAY_MS = 60_000;
 
 /**
- * Hands a text file to the browser to save, through a temporary link.
+ * Hands a text file to the browser to save, through a temporary link that is
+ * attached to the page only for the click, as some browsers ignore a click on
+ * a detached one.
  *
  * @param fileName The name to save it under.
  * @param contents The file's JSON text.
+ * @throws Whatever the browser throws when it can't make the file's URL.
  */
 function saveFile(fileName: string, contents: string) {
   const url = URL.createObjectURL(
@@ -26,8 +34,11 @@ function saveFile(fileName: string, contents: string) {
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;
+  link.hidden = true;
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
 }
 
 /**
@@ -47,12 +58,18 @@ export function DownloadBackupButton() {
       const state = await downloadBackupAction().catch(() => null);
 
       if (state?.status !== "success") {
-        setError(state?.formError ?? BACKUP_FAILED);
+        setError(state?.formError ?? BACKUP_DOWNLOAD_FAILED);
+        return;
+      }
+
+      try {
+        saveFile(state.fileName, state.contents);
+      } catch {
+        setError(BACKUP_DOWNLOAD_FAILED);
         return;
       }
 
       setError(null);
-      saveFile(state.fileName, state.contents);
       toast.add({
         type: "success",
         title: `Backup saved as ${state.fileName}.`,

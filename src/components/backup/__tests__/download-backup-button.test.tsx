@@ -39,6 +39,7 @@ afterEach(() => {
 
 describe("DownloadBackupButton", () => {
   test("saves the Backup under the action's file name, as JSON", async () => {
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
     render(<DownloadBackupButton />);
 
     await userEvent.click(
@@ -51,11 +52,20 @@ describe("DownloadBackupButton", () => {
       "nutria-backup-2026-12-12.json",
     );
     expect(clicked[0]).toHaveAttribute("href", "blob:backup");
+    // Attached for the click only, then taken away again.
     expect(clicked[0].isConnected).toBe(false);
+    expect(document.querySelector("a[download]")).toBeNull();
 
     const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob;
     expect(blob.type).toBe("application/json");
     await expect(blob.text()).resolves.toBe(contents);
+    // The URL outlives the click, for browsers that fetch it afterwards.
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    const revoke = setTimeoutSpy.mock.calls.find(
+      ([, delay]) => delay === 60_000,
+    );
+    expect(revoke).toBeDefined();
+    (revoke?.[0] as () => void)();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:backup");
     expect(toast.add).toHaveBeenCalledWith({
       type: "success",
@@ -92,6 +102,22 @@ describe("DownloadBackupButton", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The backup could not be made. Please try again.",
     );
+  });
+
+  test("says so, and claims nothing was saved, when the browser can't save the file", async () => {
+    vi.mocked(URL.createObjectURL).mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    render(<DownloadBackupButton />);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Download a backup" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The backup could not be made. Please try again.",
+    );
+    expect(toast.add).not.toHaveBeenCalled();
   });
 
   test("clears an earlier error once a retry succeeds", async () => {
