@@ -1,6 +1,6 @@
 ---
 title: Account
-description: Who you are signed in as, connected apps, password, theme and the tutorial.
+description: Who you are signed in as, connected apps, password, backups, theme and the tutorial.
 sidebar:
   order: 7
 ---
@@ -13,7 +13,22 @@ The top of the page shows the name and email you're signed in as. Below, each se
 
 - **Connected apps**: the AI assistants you allowed to use your Nutria, with when you connected each one and when it was last used. **Revoke** cuts one off. See [Connected apps](/nutria/guide/ai-assistants/#connected-apps).
 - **Change password**: enter your current password and a new one of at least 12 characters. Your other devices are signed out and every connected app is revoked.
+- **Backup**: **Download a backup** saves a copy of your data. See [Backup](#backup).
 - **Tutorial**: **Replay the tutorial** opens the [welcome tutorial](/nutria/guide/first-run/#the-welcome-tutorial) again.
+
+## Backup
+
+![The Backup row on the Account page](../../../assets/screenshots/account-backup.png)
+
+**Download a backup** saves a file named `nutria-backup-YYYY-MM-DD.json`, dated the day you made it. It holds:
+
+- your Library: every ingredient with its macros, and every meal with its ingredients, quantities and order;
+- your Budget: the calorie target, the macro split and the meal slots in order;
+- your plan: every planned meal, past and future, with whether you ticked it as eaten.
+
+It holds nothing that gives access to your account: no name, email, password, session or connected app, and none of your preferences, such as the theme. It's plain JSON, so you can open it in any text editor to see what it holds.
+
+Keep your backups somewhere other than the machine Nutria runs on, and download a fresh one [before every update](/nutria/deployment/updating/).
 
 ## Theme
 

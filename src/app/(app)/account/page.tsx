@@ -5,6 +5,7 @@ import { cn } from "cn";
 
 import { ConnectedApps } from "@/components/ai-assistants/connected-apps";
 import { ChangePasswordForm } from "@/components/auth/change-password-form";
+import { DownloadBackupButton } from "@/components/backup/download-backup-button";
 import { PageContainer } from "@/components/page-container";
 import { buttonVariants } from "@/components/ui/button";
 import { SettingsSection } from "@/components/settings-section";
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
  * Account route. Requires a signed-in user and names them in the header, then
  * lays its settings out as rows (see `SettingsSection`): the Connected apps
  * (the AI assistants the Owner allowed) with a way to revoke each, the
- * change-password form, and the welcome tutorial again. Connected apps come
+ * change-password form, the Backup download, and the welcome tutorial again. Connected apps come
  * before the password because changing it revokes them. There is no
  * email-based recovery, so a forgotten password is fixed with the
  * `auth:reset-password` command instead (see the CONTRIBUTING.md). The page
@@ -84,6 +85,14 @@ export default async function AccountPage() {
                   <ChangePasswordForm />
                 </CardContent>
               </Card>
+            </SettingsSection>
+
+            <SettingsSection
+              id="account-backup"
+              title="Backup"
+              description="A copy of your library, budget and planned meals to keep somewhere safe."
+            >
+              <DownloadBackupButton />
             </SettingsSection>
 
             <SettingsSection

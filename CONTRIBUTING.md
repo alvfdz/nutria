@@ -122,6 +122,13 @@ consent screen in your browser and can then call the tools.
 yet, run `npm run db:generate` before `typecheck` or `build`: both need the
 generated client.
 
+A schema change that touches the Library, Budget or Planned meals must also
+decide whether the Backup format needs a new version (see
+`src/lib/backup/types.ts` and [ADR 0002](docs/adr/0002-owner-backups-are-versioned-json.md)).
+A Backup made by any release must keep restoring on every later one, so a
+format change bumps `BACKUP_VERSION` and ships with a step that upgrades the
+previous version's files, plus a test for that step.
+
 `auth:reset-password` targets the database in `.env.development` unless
 `DATABASE_URL` is set. It prompts for the password without echoing it, or
 reads `NUTRIA_NEW_PASSWORD`, and signs the account out everywhere. Nutria has
