@@ -34,6 +34,16 @@ A Meal placed in a Meal Slot on a given date; it counts as eaten only once ticke
 It can be planned, moved or removed only for today or later, and only today's can be ticked, unticked or swapped.
 _Avoid_: Meal (when the calendar entry is meant), plan entry, scheduled meal
 
+### Backup
+
+**Backup**:
+A file holding the Owner's Library, Budget and Planned meals at one moment, which any Nutria instance of the same or a newer release can Restore.
+_Avoid_: Export, dump, snapshot
+
+**Restore**:
+Replacing all of the Owner's Library, Budget and Planned meals with what a Backup holds, past days and eaten ticks included.
+_Avoid_: Import, load, merge
+
 ### Access
 
 **Owner**:
