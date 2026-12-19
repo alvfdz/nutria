@@ -1,11 +1,18 @@
+import type { z } from "zod";
+
 import { toDateKey } from "@/lib/calendar/week";
 import {
   BackupFormatError,
   BackupInvalidError,
   BackupVersionError,
 } from "./errors";
-import { resolveReference } from "./references";
-import { backupContentsSchema, backupHeaderSchema } from "./schema";
+import { recordLabel } from "./record-label";
+import { checkReferences, resolveReference } from "./references";
+import {
+  WRONG_SHAPE,
+  backupContentsSchema,
+  backupHeaderSchema,
+} from "./schema";
 import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
@@ -71,7 +78,12 @@ export function writeBackup(
     // Fields are listed one by one, so nothing the source happens to carry
     // beyond the format can slip into the file.
     ingredients: source.ingredients.map((ingredient) => ({
-      id: resolveReference(ingredientIds, ingredient.id, "Ingredient"),
+      id: resolveReference(
+        ingredientIds,
+        ingredient.id,
+        "Ingredient",
+        "ingredient",
+      ),
       name: ingredient.name,
       caloriesPer100g: ingredient.caloriesPer100g,
       proteinPer100g: ingredient.proteinPer100g,
@@ -79,13 +91,14 @@ export function writeBackup(
       fatPer100g: ingredient.fatPer100g,
     })),
     meals: source.meals.map((meal) => ({
-      id: resolveReference(mealIds, meal.id, "Meal"),
+      id: resolveReference(mealIds, meal.id, "Meal", "meal"),
       name: meal.name,
       items: meal.items.map((item) => ({
         ingredientId: resolveReference(
           ingredientIds,
           item.ingredientId,
-          "Meal item points at an Ingredient",
+          "Meal item",
+          "ingredient",
         ),
         grams: item.grams,
       })),
@@ -96,7 +109,7 @@ export function writeBackup(
       carbsPct: source.budget.carbsPct,
       fatPct: source.budget.fatPct,
       slots: source.budget.slots.map((slot) => ({
-        id: resolveReference(slotIds, slot.id, "Meal Slot"),
+        id: resolveReference(slotIds, slot.id, "Meal slot", "meal slot"),
         name: slot.name,
         percent: slot.percent,
       })),
@@ -133,13 +146,10 @@ function writePlannedMeals(
     slotId: resolveReference(
       slotIds,
       planned.mealSlotId,
-      "Planned meal points at a Meal Slot",
+      "Planned meal",
+      "meal slot",
     ),
-    mealId: resolveReference(
-      mealIds,
-      planned.mealId,
-      "Planned meal points at a Meal",
-    ),
+    mealId: resolveReference(mealIds, planned.mealId, "Planned meal", "meal"),
     slotPosition: slotOrder.indexOf(planned.mealSlotId),
   }));
 
@@ -184,10 +194,29 @@ function parseJson(text: string): unknown {
 }
 
 /**
+ * Turns a failed validation into an error about its first problem.
+ *
+ * @param file The file's contents, as they were validated.
+ * @param error What the validation found.
+ * @returns The error, naming the record at fault.
+ */
+function invalidError(file: unknown, error: z.ZodError): BackupInvalidError {
+  const [{ path, message }] = error.issues;
+
+  return new BackupInvalidError(
+    recordLabel(file, path),
+    // The forms' messages start a sentence; here they continue one.
+    message.charAt(0).toLowerCase() + message.slice(1),
+    { cause: error },
+  );
+}
+
+/**
  * Reads an uploaded file as a Backup: checks that it is one, refuses a format
  * newer than this release knows, upgrades an older one step by step, then
- * checks every value against the same rules as the app's own forms. When the
- * Backup was made, and by which release, is ignored.
+ * checks every value against the same rules as the app's own forms, and that
+ * its records link to each other. When the Backup was made, and by which
+ * release, is ignored. The first problem found is the one reported.
  *
  * @param text The file's text.
  * @returns The Backup's data, with the file's own ids linking its records.
@@ -195,6 +224,9 @@ function parseJson(text: string): unknown {
  *   Nutria Backup, or has no valid format version.
  * @throws {BackupVersionError} When a newer Nutria made it.
  * @throws {BackupInvalidError} When a value is missing or not allowed.
+ * @throws {BackupDuplicateIdError} When two records of a kind share an id.
+ * @throws {BackupReferenceError} When a record points at one the file doesn't
+ *   hold.
  */
 export function readBackup(text: string): BackupContents {
   let file = parseJson(text);
@@ -213,10 +245,13 @@ export function readBackup(text: string): BackupContents {
     file = UPGRADES[from](file);
   }
 
-  const contents = backupContentsSchema.safeParse(file);
+  const contents = backupContentsSchema.safeParse(file, {
+    error: () => WRONG_SHAPE,
+  });
   if (!contents.success) {
-    throw new BackupInvalidError({ cause: contents.error });
+    throw invalidError(file, contents.error);
   }
+  checkReferences(contents.data);
 
   return contents.data;
 }

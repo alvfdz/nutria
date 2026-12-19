@@ -11,7 +11,6 @@ import { ConnectedAppNotFoundError } from "@/lib/ai-assistants/errors";
 import { initialConnectedAppRevokeState } from "@/lib/ai-assistants/form-state";
 import { revokeConnectedApp } from "@/lib/ai-assistants/repository";
 import { requireUser } from "@/lib/auth/session";
-import { BackupReferenceError } from "@/lib/backup/errors";
 import { initialBackupRestoreState } from "@/lib/backup/form-state";
 import { readBackupSource, replaceWithBackup } from "@/lib/backup/repository";
 import { BACKUP_MAX_BYTES } from "@/lib/backup/types";
@@ -293,7 +292,34 @@ describe("restoreBackupAction", () => {
         ...contents,
         ingredients: [{ ...contents.ingredients[0], fatPer100g: -1 }],
       }),
-      "This backup is invalid, so nothing was restored.",
+      "Nothing was restored because this backup is invalid. Ingredient “Oats”: fat cannot be negative.",
+    ],
+    [
+      "a Backup with a broken link",
+      jsonFile({
+        ...header,
+        ...contents,
+        meals: [
+          {
+            id: "meal-1",
+            name: "Shake",
+            items: [{ ingredientId: "gone", grams: 80 }],
+          },
+        ],
+      }),
+      "Nothing was restored because this backup is invalid. Meal “Shake”, item 1: its ingredient is not in this backup.",
+    ],
+    [
+      "a Backup that reuses an id",
+      jsonFile({
+        ...header,
+        ...contents,
+        ingredients: [
+          contents.ingredients[0],
+          { ...contents.ingredients[0], name: "Milk" },
+        ],
+      }),
+      "Nothing was restored because this backup is invalid. Ingredient “Milk”: another ingredient has the same id.",
     ],
   ])("refuses %s and changes nothing", async (_what, file, formError) => {
     await expect(restore(file)).resolves.toEqual({
@@ -321,20 +347,6 @@ describe("restoreBackupAction", () => {
     const file = new File([json.padEnd(BACKUP_MAX_BYTES)], "backup.json");
 
     await expect(restore(file)).resolves.toEqual({ status: "success" });
-  });
-
-  test("calls a Backup with a broken link invalid", async () => {
-    vi.mocked(replaceWithBackup).mockRejectedValue(
-      new BackupReferenceError("Meal item points at an Ingredient"),
-    );
-
-    await expect(
-      restore(jsonFile({ ...header, ...contents })),
-    ).resolves.toEqual({
-      status: "error",
-      formError: "This backup is invalid, so nothing was restored.",
-    });
-    expect(refresh).not.toHaveBeenCalled();
   });
 
   test("returns a form error when the data can't be replaced", async () => {

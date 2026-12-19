@@ -46,7 +46,9 @@ A restore is all or nothing: if anything goes wrong, your current data stays unt
 
 - a file that isn't a Nutria backup, or is over 5 MB;
 - a backup made by a newer version of Nutria: update Nutria, then restore it. Backups from older versions work;
-- a backup holding a value Nutria wouldn't accept, such as a negative quantity, which can happen if the file was edited by hand.
+- a backup holding something Nutria wouldn't accept, which can happen if the file was edited by hand: a value that isn't allowed, such as a negative quantity, a meal or planned meal that uses something the file doesn't hold, or two records with the same id.
+
+When something inside the backup is wrong, Nutria names the record at fault and the problem, for example "Meal “Oatmeal bowl”, item 2: grams must be greater than 0", so you can fix the file and try again. It names one problem at a time.
 
 ## Theme
 

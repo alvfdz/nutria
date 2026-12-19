@@ -138,7 +138,12 @@ function toRows(userId: string, contents: BackupContents) {
 
   return {
     ingredients: ingredients.map((ingredient, index) => ({
-      id: resolveReference(ingredientIds, ingredient.id, "Ingredient"),
+      id: resolveReference(
+        ingredientIds,
+        ingredient.id,
+        "Ingredient",
+        "ingredient",
+      ),
       userId,
       name: ingredient.name,
       caloriesPer100g: ingredient.caloriesPer100g,
@@ -148,18 +153,19 @@ function toRows(userId: string, contents: BackupContents) {
       createdAt: createdAt(index, ingredients.length),
     })),
     meals: meals.map((meal, index) => ({
-      id: resolveReference(mealIds, meal.id, "Meal"),
+      id: resolveReference(mealIds, meal.id, "Meal", "meal"),
       userId,
       name: meal.name,
       createdAt: createdAt(index, meals.length),
     })),
     mealItems: meals.flatMap((meal) =>
       meal.items.map((item, index) => ({
-        mealId: resolveReference(mealIds, meal.id, "Meal"),
+        mealId: resolveReference(mealIds, meal.id, "Meal", "meal"),
         ingredientId: resolveReference(
           ingredientIds,
           item.ingredientId,
-          "Meal item points at an Ingredient",
+          "Meal item",
+          "ingredient",
         ),
         grams: item.grams,
         sortOrder: index,
@@ -173,7 +179,7 @@ function toRows(userId: string, contents: BackupContents) {
       fatPct: budget.fatPct,
       slots: {
         create: slots.map((slot, index) => ({
-          id: resolveReference(slotIds, slot.id, "Meal Slot"),
+          id: resolveReference(slotIds, slot.id, "Meal slot", "meal slot"),
           name: slot.name,
           percent: slot.percent,
           sortOrder: index,
@@ -186,13 +192,10 @@ function toRows(userId: string, contents: BackupContents) {
       mealSlotId: resolveReference(
         slotIds,
         planned.slotId,
-        "Planned meal points at a Meal Slot",
+        "Planned meal",
+        "meal slot",
       ),
-      mealId: resolveReference(
-        mealIds,
-        planned.mealId,
-        "Planned meal points at a Meal",
-      ),
+      mealId: resolveReference(mealIds, planned.mealId, "Planned meal", "meal"),
       sortOrder: planned.order,
       eaten: planned.eaten,
     })),
