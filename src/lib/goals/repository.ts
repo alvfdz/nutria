@@ -118,6 +118,41 @@ export async function getGoals(userId: string): Promise<Goals | null> {
 }
 
 /**
+ * Refuses when a slot about to be removed has a plan on today or a future
+ * day. It locks the slots first: planning a meal in one then waits until the
+ * removal is over, instead of slipping in after the check and being cascaded
+ * away.
+ *
+ * @param tx The transaction that removes the slots.
+ * @param userId Owner of the slots.
+ * @param slots The slots about to be removed.
+ * @throws {SlotInUseError} If one of them still has a forward plan.
+ */
+async function assertNotPlanned(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  slots: MealSlotDbRow[],
+): Promise<void> {
+  if (slots.length === 0) return;
+
+  const ids = slots.map((slot) => slot.id);
+  await tx.$queryRaw`
+    SELECT slot."id" FROM "meal_slots" slot
+    JOIN "goals" ON "goals"."id" = slot."goalsId"
+    WHERE slot."id" = ANY(${ids}::uuid[]) AND "goals"."userId" = ${userId}::uuid
+    FOR UPDATE OF slot
+  `;
+
+  for (const slot of slots) {
+    const dayKeys = await listPlansForSlot(userId, slot.id, undefined, tx);
+
+    if (dayKeys.length > 0) {
+      throw new SlotInUseError(slot.name, dayKeys);
+    }
+  }
+}
+
+/**
  * Stores the user's daily goals. One row per user: the first save creates
  * it, every later save updates it in place and
  * reconciles the slots by id rather than replacing them. Keeping slot ids
@@ -180,15 +215,9 @@ export async function saveGoals(
   );
   const removed = existing.slots.filter((slot) => !submittedIds.has(slot.id));
 
-  for (const slot of removed) {
-    const dayKeys = await listPlansForSlot(userId, slot.id);
-
-    if (dayKeys.length > 0) {
-      throw new SlotInUseError(slot.name, dayKeys);
-    }
-  }
-
   await prisma.$transaction(async (tx) => {
+    await assertNotPlanned(tx, userId, removed);
+
     await tx.goals.update({
       where: { id: existing.id },
       data: budgetData(input),

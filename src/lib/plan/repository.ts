@@ -2,7 +2,10 @@ import "server-only";
 
 import { connection } from "next/server";
 
-import { type PlanMeal as PlanMealDbRow } from "@/generated/prisma/client";
+import type {
+  PlanMeal as PlanMealDbRow,
+  Prisma,
+} from "@/generated/prisma/client";
 import { dbDateFromKey, keyFromDbDate, todayKey } from "@/lib/calendar/week";
 import { getPrisma } from "@/lib/db/prisma";
 import {
@@ -352,14 +355,16 @@ export async function swapPlannedMeal(
  * @param userId Owner of the plans.
  * @param mealSlotId Identifier of the Goals slot.
  * @param fromDate First day to include, at UTC midnight; defaults to today.
+ * @param client Transaction to read in, when there is one.
  * @returns The matching day keys, `YYYY-MM-DD`, oldest first.
  */
 export async function listPlansForSlot(
   userId: string,
   mealSlotId: string,
   fromDate: Date = dbDateFromKey(todayKey()),
+  client: Prisma.TransactionClient = getPrisma(),
 ): Promise<string[]> {
-  const rows = await getPrisma().planMeal.findMany({
+  const rows = await client.planMeal.findMany({
     where: { userId, mealSlotId, date: { gte: fromDate } },
     select: { date: true },
     orderBy: { date: "asc" },
