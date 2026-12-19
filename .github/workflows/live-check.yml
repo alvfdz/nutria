@@ -1,0 +1,29 @@
+# Runs one real search against Open Food Facts, which every other test fakes,
+# to find out that its response changed before users do. It is separate from
+# CI so that the service being down never fails a pull request, and weekly so
+# as not to load a free, volunteer-run service. The name of the failed test
+# tells an outage from a changed response: see "Live check" in
+# CONTRIBUTING.md.
+name: Live check
+
+on:
+  schedule:
+    # Mondays, off the hour: GitHub delays or drops runs at busy times.
+    - cron: "30 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  open-food-facts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:live

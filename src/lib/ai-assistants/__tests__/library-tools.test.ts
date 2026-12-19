@@ -94,7 +94,8 @@ function upstreamReturns(...hits: unknown[]) {
     ok: true,
     status: 200,
     headers: new Headers(),
-    json: async () => ({ hits, count: hits.length, page: 1, page_count: 1 }),
+    text: async () =>
+      JSON.stringify({ hits, count: hits.length, page: 1, page_count: 1 }),
   });
 }
 
@@ -276,7 +277,7 @@ describe("search_foods", () => {
       ok: true,
       status: 200,
       headers: new Headers(),
-      json: async () => ({ hits: [skyr] }),
+      text: async () => JSON.stringify({ hits: [skyr] }),
     });
     await connect(makeUser({ id: "uncounted" }).id);
 
@@ -378,6 +379,17 @@ describe("search_foods", () => {
     await connect(makeUser({ id: "offline" }).id);
 
     const result = await call("search_foods", { query: "unreachable" });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("Could not reach Open Food Facts");
+  });
+
+  test("fails when Open Food Facts' answer can't be understood", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockFetch.mockResolvedValue({ ok: true, text: async () => "<html>" });
+    await connect(makeUser({ id: "unreadable" }).id);
+
+    const result = await call("search_foods", { query: "unreadable" });
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain("Could not reach Open Food Facts");

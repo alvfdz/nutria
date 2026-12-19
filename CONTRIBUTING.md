@@ -106,6 +106,7 @@ consent screen in your browser and can then call the tools.
 | `npm run test:watch`               | Runs Vitest in watch mode                             |
 | `npm run test:coverage`            | Runs the suite with coverage                          |
 | `npm run test:integration`         | Runs the integration tests on PostgreSQL              |
+| `npm run test:live`                | Checks that the real Open Food Facts search works     |
 | `npm run test:e2e`                 | Builds the app and runs the end-to-end tests          |
 | `npm run typecheck`                | Generates the route types, then runs `tsc --noEmit`   |
 | `npm run lint`                     | ESLint                                                |
@@ -221,6 +222,23 @@ The tests live in `e2e/` and follow a few rules:
 
 With `TEST_DATABASE_URL` set (see [Integration tests](#integration-tests)), it
 uses that server and the same name ending in `_e2e_test`.
+
+### Live check
+
+Every other test fakes Open Food Facts. `npm run test:live` runs one real
+search and checks that it still maps to foods with a name and macros. It never
+checks specific products or values, which anyone can edit. Run it when you
+change the request or the mapping in `src/lib/foodfacts/`.
+
+`.github/workflows/live-check.yml` runs it every Monday, or by hand, and never
+on a pull request. When it fails, the name of the failed test tells why:
+
+- **Open Food Facts is available**: the service is down, unreachable, or
+  limiting or blocking requests. Run the workflow again later; if it keeps
+  failing, check that the service hasn't moved.
+- **the response still maps to foods with a name and macros**: the service
+  answered, but not as `src/lib/foodfacts/` expects, so searching is probably
+  broken for users too.
 
 ## Before you open a pull request
 

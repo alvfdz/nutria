@@ -519,6 +519,7 @@ export function createMcpServer(ownerId: string): McpServer {
             "Open Food Facts is unavailable right now. Try again later.",
           );
         case "unreachable":
+        case "unreadable":
           return toolError("Could not reach Open Food Facts. Try again.");
       }
 

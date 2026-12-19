@@ -129,12 +129,15 @@ export function extractBrand(product: OffProduct): string | undefined {
   return undefined;
 }
 
+/** Display name of a product that OpenFoodFacts has no name for. */
+export const UNNAMED_PRODUCT = "Unknown product";
+
 /**
  * Reads the display name of a product, preferring the product name over the
  * generic one.
  *
  * @param product Product from OpenFoodFacts.
- * @returns The trimmed name, or `"Unknown product"` when neither is set.
+ * @returns The trimmed name, or {@link UNNAMED_PRODUCT} when neither is set.
  */
 export function extractProductName(product: OffProduct): string {
   if (product.product_name && product.product_name.trim()) {
@@ -143,7 +146,7 @@ export function extractProductName(product: OffProduct): string {
   if (product.generic_name && product.generic_name.trim()) {
     return product.generic_name.trim();
   }
-  return "Unknown product";
+  return UNNAMED_PRODUCT;
 }
 
 /**

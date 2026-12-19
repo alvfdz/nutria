@@ -19,7 +19,7 @@ function upstreamOk() {
     ok: true,
     status: 200,
     headers: new Headers(),
-    json: async () => ({ hits: [hit], count: 1 }),
+    text: async () => JSON.stringify({ hits: [hit], count: 1 }),
   });
 }
 
@@ -113,6 +113,30 @@ describe("searchFoods", () => {
     mockFetch.mockRejectedValue(new Error("offline"));
 
     expect(await searchFoods("u-off", "offline", 1, 10)).toEqual({
+      kind: "unreachable",
+    });
+  });
+
+  test.each([
+    ["isn't JSON", "<html>Moved</html>"],
+    ["no longer holds a list of products", '{"hits":{"total":1}}'],
+  ])("reports an answer that %s as unreadable", async (name, body) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockFetch.mockResolvedValue(new Response(body));
+
+    expect(await searchFoods("u-changed", name, 1, 10)).toEqual({
+      kind: "unreadable",
+    });
+  });
+
+  test("reports an answer cut off midway as unreachable", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockFetch.mockResolvedValue({
+      ok: true,
+      text: () => Promise.reject(new Error("connection lost")),
+    });
+
+    expect(await searchFoods("u-cut", "cut off", 1, 10)).toEqual({
       kind: "unreachable",
     });
   });

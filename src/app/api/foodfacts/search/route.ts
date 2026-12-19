@@ -18,7 +18,7 @@ import {
  * @returns The mapped results, or a JSON error: `429` when the user is
  * throttled, the upstream status when OpenFoodFacts refused (503 is what it
  * returns when its own global rate limit is hit, so the UI can explain it),
- * or `500` when OpenFoodFacts could not be reached.
+ * or `500` when OpenFoodFacts could not be reached or understood.
  */
 function toResponse(outcome: FoodSearchOutcome): NextResponse {
   switch (outcome.kind) {
@@ -43,6 +43,7 @@ function toResponse(outcome: FoodSearchOutcome): NextResponse {
         },
       );
     case "unreachable":
+    case "unreadable":
       return NextResponse.json(
         { error: "Could not reach OpenFoodFacts. Please try again." },
         { status: 500 },

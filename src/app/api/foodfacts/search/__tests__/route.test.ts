@@ -35,7 +35,7 @@ function okResponse(body: unknown) {
     ok: true,
     status: 200,
     headers: new Headers(),
-    json: async () => body,
+    text: async () => JSON.stringify(body),
   };
 }
 
@@ -154,6 +154,20 @@ describe("GET /api/foodfacts/search", () => {
     );
 
     expect(res.status).toBe(503);
+  });
+
+  it("answers 500 when OpenFoodFacts' answer can't be understood", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockFetch.mockResolvedValueOnce(okResponse({ hits: { total: 1 } }));
+
+    const res = await GET(
+      createRequest("http://localhost/api/foodfacts/search?q=unreadable"),
+    );
+
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      error: "Could not reach OpenFoodFacts. Please try again.",
+    });
   });
 
   it("passes the upstream Retry-After through", async () => {
