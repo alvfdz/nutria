@@ -66,14 +66,14 @@ Your meals, ingredients and plans live in one folder. To open it, choose **Go â†
 ~/Library/Application Support/Nutria
 ```
 
-To back them up, quit Nutria and copy that folder somewhere safe. To restore a backup, quit Nutria and put the folder back.
+To keep a copy of your data, download a [Backup](/nutria/guide/account/#backup) from the Account page. To copy everything, account included, quit Nutria and copy that folder somewhere safe; to go back to that copy, quit Nutria and put the folder back.
 
 ## Updating
 
 The app doesn't update itself. To move to a newer release, quit Nutria, download the new `.dmg` file and drag Nutria onto the Applications folder again, choosing **Replace**. Your data is kept. macOS asks you to allow the new version the same way as on the [first launch](#first-launch).
 
 :::caution[Updates only go forward]
-A newer version may change how your data is stored, and an older version can't open it afterwards. Back up the data folder before updating if you might want to go back.
+A newer version may change how your data is stored, and an older version can't open it afterwards. Download a [Backup](/nutria/guide/account/#backup) before updating, and copy the data folder too if you might want to go back to the older version.
 :::
 
 ## Uninstalling

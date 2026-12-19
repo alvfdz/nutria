@@ -1,19 +1,25 @@
 import { refresh } from "next/cache";
 
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { revokeConnectedAppAction } from "@/app/(app)/account/actions";
+import {
+  downloadBackupAction,
+  revokeConnectedAppAction,
+} from "@/app/(app)/account/actions";
 import { ConnectedAppNotFoundError } from "@/lib/ai-assistants/errors";
 import { initialConnectedAppRevokeState } from "@/lib/ai-assistants/form-state";
 import { revokeConnectedApp } from "@/lib/ai-assistants/repository";
 import { requireUser } from "@/lib/auth/session";
+import { readBackupSource } from "@/lib/backup/repository";
 import { testUser } from "@test/factories";
+import packageJson from "../../../../../package.json";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("@/lib/auth/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/ai-assistants/repository", () => ({
   revokeConnectedApp: vi.fn(),
 }));
+vi.mock("@/lib/backup/repository", () => ({ readBackupSource: vi.fn() }));
 
 /**
  * Builds the Revoke confirmation's submission.
@@ -114,6 +120,90 @@ describe("revokeConnectedAppAction", () => {
       formError: "The app could not be revoked. Please try again.",
     });
     expect(refresh).not.toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe("downloadBackupAction", () => {
+  const empty = { ingredients: [], meals: [], budget: null, plannedMeals: [] };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 12, 9, 30));
+    vi.mocked(readBackupSource).mockResolvedValue(empty);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("returns a file name stamped with the current time and the Owner's Backup as JSON", async () => {
+    vi.mocked(readBackupSource).mockResolvedValue({
+      ...empty,
+      ingredients: [
+        {
+          id: "9f1c1f9e-0000-4000-8000-000000000001",
+          name: "Oats",
+          caloriesPer100g: 389,
+          proteinPer100g: 16.9,
+          carbsPer100g: 66.3,
+          fatPer100g: 6.9,
+        },
+      ],
+    });
+
+    const state = await downloadBackupAction();
+
+    expect(readBackupSource).toHaveBeenCalledWith(testUser.id);
+    expect(state.status).toBe("success");
+    if (state.status !== "success") return;
+    expect(state.fileName).toBe("nutria-backup-2026-12-12-093000.json");
+    expect(JSON.parse(state.contents)).toEqual({
+      format: "nutria-backup",
+      version: 1,
+      createdAt: new Date(2026, 11, 12, 9, 30).toISOString(),
+      appVersion: packageJson.version,
+      ingredients: [
+        {
+          id: "ingredient-1",
+          name: "Oats",
+          caloriesPer100g: 389,
+          proteinPer100g: 16.9,
+          carbsPer100g: 66.3,
+          fatPer100g: 6.9,
+        },
+      ],
+      meals: [],
+      budget: null,
+      plannedMeals: [],
+    });
+  });
+
+  test("holds no account details, even when the Library is empty", async () => {
+    const state = await downloadBackupAction();
+
+    expect(state.status).toBe("success");
+    if (state.status !== "success") return;
+    for (const secret of [testUser.id, testUser.email, testUser.name]) {
+      expect(state.contents).not.toContain(secret);
+    }
+  });
+
+  test("lets the login redirect through and reads nothing when signed out", async () => {
+    const redirectToLogin = new Error("NEXT_REDIRECT");
+    vi.mocked(requireUser).mockRejectedValue(redirectToLogin);
+
+    await expect(downloadBackupAction()).rejects.toBe(redirectToLogin);
+    expect(readBackupSource).not.toHaveBeenCalled();
+  });
+
+  test("returns a form error when the data can't be read", async () => {
+    vi.mocked(readBackupSource).mockRejectedValue(new Error("down"));
+
+    await expect(downloadBackupAction()).resolves.toEqual({
+      status: "error",
+      formError: "The backup could not be made. Please try again.",
+    });
     expect(console.error).toHaveBeenCalled();
   });
 });

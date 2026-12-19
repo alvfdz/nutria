@@ -7,7 +7,9 @@ sidebar:
 
 Each release is a version tag, such as `v1.2.0`. Before updating, read the notes for every release between yours and the new one on the [releases page](https://github.com/alvfdz/nutria/releases).
 
-From the folder that holds `compose.yaml`, replacing `vX.Y.Z` with the release you're moving to:
+First, open **Account** in Nutria and **Download a backup** (see [Backup](/nutria/guide/account/#backup)). Keep the file somewhere other than this server: it's your copy of your library, budget and plan if the update goes wrong.
+
+Then, from the folder that holds `compose.yaml`, replacing `vX.Y.Z` with the release you're moving to:
 
 ```bash
 git fetch --tags
@@ -24,7 +26,7 @@ git describe --tags
 ```
 
 :::caution[Updates only go forward]
-Migrations change the database for good. Checking out an older release afterwards doesn't undo them, and the older app may not start against the newer database.
+Migrations change the database for good. Checking out an older release afterwards doesn't undo them, and the older app may not start against the newer database. That's why you download a backup first.
 :::
 
 ## Stopping and removing

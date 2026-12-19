@@ -13,6 +13,7 @@ vi.mock("@/lib/ai-assistants/repository", () => ({
 }));
 vi.mock("@/app/(app)/account/actions", () => ({
   revokeConnectedAppAction: vi.fn(),
+  downloadBackupAction: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -66,7 +67,7 @@ describe("AccountPage", () => {
     ).not.toHaveClass("border-transparent");
   });
 
-  test("lays the settings out in order: Connected apps, password, tutorial", async () => {
+  test("lays the settings out in order: Connected apps, password, Backup, tutorial", async () => {
     vi.mocked(requireUser).mockResolvedValue(testUser);
 
     render(await AccountPage());
@@ -75,7 +76,7 @@ describe("AccountPage", () => {
       screen
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Connected apps", "Change password", "Tutorial"]);
+    ).toEqual(["Connected apps", "Change password", "Backup", "Tutorial"]);
     expect(
       within(section("Tutorial")).getByRole("link", {
         name: "Replay the tutorial",
@@ -190,5 +191,19 @@ describe("AccountPage", () => {
       within(rows[0]).getByRole("button", { name: "Revoke Claude" }),
     ).toBeInTheDocument();
     expect(screen.queryByText("No connected apps")).not.toBeInTheDocument();
+  });
+
+  test("offers a Backup download, saying what it holds", async () => {
+    vi.mocked(requireUser).mockResolvedValue(testUser);
+
+    render(await AccountPage());
+
+    const backup = section("Backup");
+    expect(backup).toHaveTextContent(
+      "A copy of your library, budget and planned meals to keep somewhere safe.",
+    );
+    expect(
+      within(backup).getByRole("button", { name: "Download a backup" }),
+    ).toBeEnabled();
   });
 });

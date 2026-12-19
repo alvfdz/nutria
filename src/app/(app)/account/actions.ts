@@ -6,6 +6,13 @@ import { ConnectedAppNotFoundError } from "@/lib/ai-assistants/errors";
 import type { ConnectedAppRevokeState } from "@/lib/ai-assistants/form-state";
 import { revokeConnectedApp } from "@/lib/ai-assistants/repository";
 import { requireUser } from "@/lib/auth/session";
+import { backupFileName, writeBackup } from "@/lib/backup/format";
+import {
+  BACKUP_DOWNLOAD_FAILED,
+  type BackupDownloadState,
+} from "@/lib/backup/form-state";
+import { readBackupSource } from "@/lib/backup/repository";
+import packageJson from "../../../../package.json";
 
 /** What a failed revocation tells the Owner. */
 const REVOKE_FAILED = "The app could not be revoked. Please try again.";
@@ -55,5 +62,38 @@ export async function revokeConnectedAppAction(
     console.error("Could not revoke the Connected app", error);
 
     return { status: "error", formError: REVOKE_FAILED };
+  }
+}
+
+/**
+ * Makes a Backup of the signed-in Owner's Library, Budget and Planned meals,
+ * from the download button on the account page, which saves the returned
+ * text under the returned name. Only the Owner's own data is read, and
+ * nothing about their account, sessions, Connected apps or preferences.
+ *
+ * @returns `success` with the file name (`nutria-backup-YYYY-MM-DD-HHmmss.json`,
+ *   stamped with the server's local time) and the Backup as indented JSON, or
+ *   `error` with a message when it could not be made.
+ * @throws The redirect to `/login` when nobody is signed in.
+ */
+export async function downloadBackupAction(): Promise<BackupDownloadState> {
+  const user = await requireUser();
+
+  try {
+    const createdAt = new Date();
+    const backup = writeBackup(await readBackupSource(user.id), {
+      createdAt,
+      appVersion: packageJson.version,
+    });
+
+    return {
+      status: "success",
+      fileName: backupFileName(createdAt),
+      contents: JSON.stringify(backup, null, 2),
+    };
+  } catch (error) {
+    console.error("Could not make the Backup", error);
+
+    return { status: "error", formError: BACKUP_DOWNLOAD_FAILED };
   }
 }
