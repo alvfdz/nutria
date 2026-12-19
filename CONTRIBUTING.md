@@ -206,6 +206,15 @@ The tests live in `e2e/` and follow a few rules:
 - `first-run.setup.ts` creates the Owner through `/setup`, and the other tests
   start with that session. Avoid signing in again: the server allows 3
   attempts per 10 seconds.
+- Every test starts with the Library, the Budget and the plan empty. Store
+  what it needs with the helpers in `e2e/database.ts`, and use the screens only
+  for what it tests.
+- Use next week for anything on the calendar: all its days are open, whatever
+  day the tests run on.
+- Never call Open Food Facts. Fake `/api/foodfacts/search` with `page.route`.
+- Tests run on a desktop screen. `mobile.spec.ts` runs on a phone's instead, and
+  `calendar.spec.ts` on both. Add to the phone's only what the narrow layout
+  changes.
 - Nothing is retried. Fix a flaky test instead of running it again.
 
 With `TEST_DATABASE_URL` set (see [Integration tests](#integration-tests)), it
