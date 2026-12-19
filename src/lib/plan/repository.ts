@@ -72,7 +72,14 @@ export async function getPlansForRange(
   const rows = await getPrisma().planMeal.findMany({
     where: { userId, date: { gte: start, lte: end } },
     include: planInclude,
-    orderBy: [{ date: "asc" }, { mealSlotId: "asc" }, { sortOrder: "asc" }],
+    // Older rows may share a position, so the last two keep their order stable.
+    orderBy: [
+      { date: "asc" },
+      { mealSlotId: "asc" },
+      { sortOrder: "asc" },
+      { createdAt: "asc" },
+      { id: "asc" },
+    ],
   });
 
   return rows.map(toPlannedMeal);
@@ -144,6 +151,36 @@ async function explainMissedWrite(
 }
 
 /**
+ * Finds the position that puts a plan row last in a slot on a day. It follows
+ * the highest position in use rather than the number of rows, since removing
+ * or moving a row leaves a gap behind.
+ *
+ * @param userId Owner of the plans.
+ * @param date The day, at UTC midnight.
+ * @param mealSlotId The Goals slot.
+ * @param movingId The row being moved, if any; its own position is ignored.
+ * @returns The position after the last one in use, or 0 in an empty slot.
+ */
+async function nextPosition(
+  userId: string,
+  date: Date,
+  mealSlotId: string,
+  movingId?: string,
+): Promise<number> {
+  const { _max } = await getPrisma().planMeal.aggregate({
+    where: {
+      userId,
+      date,
+      mealSlotId,
+      ...(movingId !== undefined && { id: { not: movingId } }),
+    },
+    _max: { sortOrder: true },
+  });
+
+  return _max.sortOrder === null ? 0 : _max.sortOrder + 1;
+}
+
+/**
  * Plans a meal into a slot on a day. The position is appended after whatever
  * is already in the slot; the same Meal may be planned into the same slot
  * on the same day more than once, and each copy gets the next position.
@@ -179,9 +216,7 @@ export async function assignMeal(
   if (ownedMeals === 0) throw new PlanTargetNotFoundError("meal", mealId);
   if (ownedSlots === 0) throw new PlanTargetNotFoundError("slot", mealSlotId);
 
-  const sortOrder = await prisma.planMeal.count({
-    where: { userId, date, mealSlotId },
-  });
+  const sortOrder = await nextPosition(userId, date, mealSlotId);
 
   const { id } = await prisma.planMeal.create({
     data: { userId, date, mealSlotId, mealId, sortOrder },
@@ -226,11 +261,7 @@ export async function movePlannedMeal(
   if (!row) throw new PlannedMealNotFoundError(planMealId);
   assertDayOpen(row.date, today);
 
-  // The row itself doesn't count, so moving within its own slot sends it to
-  // the end without leaving a gap.
-  const sortOrder = await prisma.planMeal.count({
-    where: { userId, date, mealSlotId, id: { not: planMealId } },
-  });
+  const sortOrder = await nextPosition(userId, date, mealSlotId, planMealId);
 
   const { count } = await prisma.planMeal.updateMany({
     where: { id: planMealId, userId, date: { gte: dbDateFromKey(today) } },

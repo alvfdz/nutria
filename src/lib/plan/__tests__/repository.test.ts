@@ -31,7 +31,7 @@ vi.mock("@/lib/db/prisma", () => ({ getPrisma: vi.fn() }));
 const planMeal = {
   findMany: vi.fn(),
   findFirst: vi.fn(),
-  count: vi.fn(),
+  aggregate: vi.fn(),
   create: vi.fn(),
   deleteMany: vi.fn(),
   updateMany: vi.fn(),
@@ -49,6 +49,11 @@ const YESTERDAY = new Date(Date.UTC(2026, 9, 12));
 const TOMORROW = new Date(Date.UTC(2026, 9, 14));
 /** The day the guarded writes treat as today: {@link DATE}. */
 const TODAY = "2026-10-13";
+
+/** What the database answers for the last position in use in a slot. */
+function lastPosition(sortOrder: number | null) {
+  return { _max: { sortOrder } };
+}
 
 /** The narrow read a refused write uses to explain itself. */
 function guardRow(overrides: Record<string, unknown> = {}) {
@@ -153,6 +158,7 @@ beforeEach(() => {
   vi.mocked(connection).mockResolvedValue(undefined);
   meal.count.mockResolvedValue(1);
   mealSlot.count.mockResolvedValue(1);
+  planMeal.aggregate.mockResolvedValue(lastPosition(null));
 });
 
 describe("getPlansForRange", () => {
@@ -174,7 +180,13 @@ describe("getPlansForRange", () => {
     expect(planMeal.findMany).toHaveBeenCalledWith({
       where: { userId: testUser.id, date: { gte: DATE, lte: end } },
       include,
-      orderBy: [{ date: "asc" }, { mealSlotId: "asc" }, { sortOrder: "asc" }],
+      orderBy: [
+        { date: "asc" },
+        { mealSlotId: "asc" },
+        { sortOrder: "asc" },
+        { createdAt: "asc" },
+        { id: "asc" },
+      ],
     });
   });
 
@@ -209,17 +221,18 @@ describe("getPlannedMeal", () => {
 
 describe("assignMeal", () => {
   test("appends after what is already in the slot, copies included", async () => {
-    // Two rows already in the slot — possibly two copies of the same
-    // template — so the next one, duplicate or not, takes position 2.
-    planMeal.count.mockResolvedValue(2);
+    // The last row in the slot — possibly another copy of the same
+    // template — is at position 1, so the next one takes position 2.
+    planMeal.aggregate.mockResolvedValue(lastPosition(1));
     planMeal.create.mockResolvedValue({ id: "plan-meal-9" });
 
     await expect(
       assignMeal(testUser.id, DATE, "meal-slot-1", "meal-1", TODAY),
     ).resolves.toBe("plan-meal-9");
 
-    expect(planMeal.count).toHaveBeenCalledWith({
+    expect(planMeal.aggregate).toHaveBeenCalledWith({
       where: { userId: testUser.id, date: DATE, mealSlotId: "meal-slot-1" },
+      _max: { sortOrder: true },
     });
     expect(planMeal.create).toHaveBeenCalledWith({
       data: {
@@ -234,7 +247,7 @@ describe("assignMeal", () => {
   });
 
   test("checks that the user owns both the meal and the slot", async () => {
-    planMeal.count.mockResolvedValue(0);
+    planMeal.aggregate.mockResolvedValue(lastPosition(null));
 
     await assignMeal(testUser.id, DATE, "meal-slot-1", "meal-1", TODAY);
 
@@ -287,7 +300,7 @@ describe("assignMeal", () => {
   });
 
   test("accepts a later day", async () => {
-    planMeal.count.mockResolvedValue(0);
+    planMeal.aggregate.mockResolvedValue(lastPosition(null));
 
     await assignMeal(testUser.id, TOMORROW, "meal-slot-1", "meal-1", TODAY);
 
@@ -296,7 +309,7 @@ describe("assignMeal", () => {
 
   test("rethrows any other failure as is", async () => {
     const failure = new Error("connection terminated");
-    planMeal.count.mockRejectedValue(failure);
+    planMeal.aggregate.mockRejectedValue(failure);
 
     await expect(
       assignMeal(testUser.id, DATE, "meal-slot-1", "meal-1", TODAY),
@@ -355,7 +368,7 @@ describe("removePlannedMeal", () => {
 describe("movePlannedMeal", () => {
   test("moves the row to the end of another slot and day", async () => {
     planMeal.findFirst.mockResolvedValue(guardRow());
-    planMeal.count.mockResolvedValue(3);
+    planMeal.aggregate.mockResolvedValue(lastPosition(2));
     planMeal.updateMany.mockResolvedValue({ count: 1 });
 
     await movePlannedMeal(
@@ -369,13 +382,14 @@ describe("movePlannedMeal", () => {
     expect(mealSlot.count).toHaveBeenCalledWith({
       where: { id: "meal-slot-2", goals: { userId: testUser.id } },
     });
-    expect(planMeal.count).toHaveBeenCalledWith({
+    expect(planMeal.aggregate).toHaveBeenCalledWith({
       where: {
         userId: testUser.id,
         date: TOMORROW,
         mealSlotId: "meal-slot-2",
         id: { not: "plan-meal-1" },
       },
+      _max: { sortOrder: true },
     });
     expect(planMeal.updateMany).toHaveBeenCalledWith({
       where: {
@@ -394,7 +408,7 @@ describe("movePlannedMeal", () => {
 
   test("keeps the tick when the meal stays on today", async () => {
     planMeal.findFirst.mockResolvedValue(guardRow({ eaten: true }));
-    planMeal.count.mockResolvedValue(0);
+    planMeal.aggregate.mockResolvedValue(lastPosition(null));
     planMeal.updateMany.mockResolvedValue({ count: 1 });
 
     await movePlannedMeal(
@@ -470,7 +484,7 @@ describe("movePlannedMeal", () => {
     planMeal.findFirst
       .mockResolvedValueOnce(guardRow())
       .mockResolvedValueOnce(null);
-    planMeal.count.mockResolvedValue(0);
+    planMeal.aggregate.mockResolvedValue(lastPosition(null));
     planMeal.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(
