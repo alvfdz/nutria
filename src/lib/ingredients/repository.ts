@@ -151,6 +151,27 @@ export async function updateIngredient(
 }
 
 /**
+ * Refuses when meals use an ingredient, so the user gets "used in N meals"
+ * rather than a bare foreign-key failure. Scoped through the ingredient's
+ * owner rather than the meal's, so every reference to one of the user's
+ * ingredients counts, whoever owns the meal, while another user's ingredient
+ * id still counts nothing.
+ *
+ * @param userId Owner of the ingredient.
+ * @param id Identifier of the ingredient.
+ * @throws {IngredientInUseError} If any meal uses the ingredient.
+ */
+async function assertUnused(userId: string, id: string): Promise<void> {
+  const mealCount = await getPrisma().mealItem.count({
+    where: { ingredientId: id, ingredient: { userId } },
+  });
+
+  if (mealCount > 0) {
+    throw new IngredientInUseError(mealCount);
+  }
+}
+
+/**
  * Permanently removes one of the user's ingredients. Another user's
  * ingredient is treated exactly like a missing one.
  *
@@ -164,23 +185,20 @@ export async function deleteIngredient(
   userId: string,
   id: string,
 ): Promise<void> {
-  // Count before deleting so the user gets "used in N meals" rather than the
-  // bare foreign-key failure the `Restrict` constraint would otherwise raise.
-  // The constraint stays as the backstop for a delete racing a meal insert.
-  // Scoped through the ingredient's owner rather than the meal's, so every
-  // reference to one of the user's ingredients counts, whoever owns the meal,
-  // while another user's ingredient id still counts nothing.
-  const mealCount = await getPrisma().mealItem.count({
-    where: { ingredientId: id, ingredient: { userId } },
-  });
-
-  if (mealCount > 0) {
-    throw new IngredientInUseError(mealCount);
-  }
+  await assertUnused(userId, id);
 
   try {
     await getPrisma().ingredient.delete({ where: { id, userId } });
   } catch (error) {
+    // A meal started using the ingredient after the check, and the `Restrict`
+    // constraint refused the delete: check again to say so.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    ) {
+      await assertUnused(userId, id);
+    }
+
     rethrowUnknownIngredient(error, id);
   }
 }

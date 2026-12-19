@@ -208,6 +208,32 @@ export async function updateMeal(
 }
 
 /**
+ * Refuses when a meal is planned today or later.
+ *
+ * @param userId Owner of the meal and its plans.
+ * @param id Identifier of the meal.
+ * @param today The first day that counts.
+ * @throws {MealInUseError} If any plan on `today` or later uses the meal.
+ */
+async function assertNotPlanned(
+  userId: string,
+  id: string,
+  today: Date,
+): Promise<void> {
+  const forwardPlans = await getPrisma().planMeal.findMany({
+    where: { userId, mealId: id, date: { gte: today } },
+    select: { date: true },
+    orderBy: { date: "asc" },
+  });
+
+  if (forwardPlans.length > 0) {
+    throw new MealInUseError(
+      forwardPlans.map((plan) => keyFromDbDate(plan.date)),
+    );
+  }
+}
+
+/**
  * Permanently removes a meal. A meal that is still planned on today or a
  * future day cannot be deleted, because that would silently drop it from the
  * forward plan; only plans dated before today are cleared, then the meal
@@ -220,29 +246,29 @@ export async function updateMeal(
  * @throws {Error} If the user has no meal with that id.
  */
 export async function deleteMeal(userId: string, id: string): Promise<void> {
-  const prisma = getPrisma();
   const today = dbDateFromKey(todayKey());
 
-  const forwardPlans = await prisma.planMeal.findMany({
-    where: { userId, mealId: id, date: { gte: today } },
-    select: { date: true },
-    orderBy: { date: "asc" },
-  });
-
-  if (forwardPlans.length > 0) {
-    throw new MealInUseError(
-      forwardPlans.map((plan) => keyFromDbDate(plan.date)),
-    );
-  }
+  await assertNotPlanned(userId, id, today);
 
   try {
-    await prisma.$transaction(async (tx) => {
+    await getPrisma().$transaction(async (tx) => {
       await tx.planMeal.deleteMany({
         where: { userId, mealId: id, date: { lt: today } },
       });
       await tx.meal.delete({ where: { id, userId } });
     });
   } catch (error) {
+    // The meal was planned after the check, and the `Restrict` constraint
+    // refused the delete: check again to say so. Here a foreign key never
+    // means an unknown ingredient.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    ) {
+      await assertNotPlanned(userId, id, today);
+      throw error;
+    }
+
     rethrowMealWriteError(error, id);
   }
 }

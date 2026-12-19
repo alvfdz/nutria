@@ -325,6 +325,16 @@ describe("deleteIngredient", () => {
     });
   });
 
+  test("rethrows a foreign-key failure no meal explains any more", async () => {
+    const failure = new Prisma.PrismaClientKnownRequestError("foreign key", {
+      code: "P2003",
+      clientVersion: "7.10.0",
+    });
+    ingredient.delete.mockRejectedValue(failure);
+
+    await expect(deleteIngredient(userId, "cod")).rejects.toBe(failure);
+  });
+
   test("rethrows a non-Prisma error as is", async () => {
     const failure = new Error("connection terminated");
     ingredient.delete.mockRejectedValue(failure);

@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const resolve = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -23,6 +23,8 @@ export default defineConfig({
     pool: "vmThreads",
     setupFiles: [resolve("./test/setup.ts")],
     include: ["src/**/__tests__/**/*.test.{ts,tsx}"],
+    // These need PostgreSQL and run from `vitest.integration.config.mts`.
+    exclude: [...configDefaults.exclude, "**/*.int.test.ts"],
     coverage: {
       provider: "v8",
       // The defaults plus `json-summary`, whose totals CI writes to the job

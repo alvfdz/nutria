@@ -27,6 +27,8 @@
 npm run format && npm run lint && npm run typecheck && npm test
 ```
 
+After changing a repository, the schema or a migration, also run `npm run test:integration` (needs the development database). When to add an integration test: [`CONTRIBUTING.md`](CONTRIBUTING.md#integration-tests).
+
 ## Third parties
 
 Nutria is MIT-licensed. Check the license and terms before adding a package, copied code or assets, or an external service or data source.
