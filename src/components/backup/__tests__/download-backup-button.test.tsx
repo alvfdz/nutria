@@ -28,7 +28,7 @@ beforeEach(() => {
   });
   vi.mocked(downloadBackupAction).mockResolvedValue({
     status: "success",
-    fileName: "nutria-backup-2026-12-12.json",
+    fileName: "nutria-backup-2026-12-12-093000.json",
     contents,
   });
 });
@@ -49,7 +49,7 @@ describe("DownloadBackupButton", () => {
     await waitFor(() => expect(clicked).toHaveLength(1));
     expect(clicked[0]).toHaveAttribute(
       "download",
-      "nutria-backup-2026-12-12.json",
+      "nutria-backup-2026-12-12-093000.json",
     );
     expect(clicked[0]).toHaveAttribute("href", "blob:backup");
     // Attached for the click only, then taken away again.
@@ -69,7 +69,7 @@ describe("DownloadBackupButton", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:backup");
     expect(toast.add).toHaveBeenCalledWith({
       type: "success",
-      title: "Backup saved as nutria-backup-2026-12-12.json.",
+      title: "Backup saved as nutria-backup-2026-12-12-093000.json.",
     });
   });
 
@@ -156,7 +156,7 @@ describe("DownloadBackupButton", () => {
     ).toBeDisabled();
     finish({
       status: "success",
-      fileName: "nutria-backup-2026-12-12.json",
+      fileName: "nutria-backup-2026-12-12-093000.json",
       contents,
     });
     expect(

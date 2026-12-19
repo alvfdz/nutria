@@ -62,12 +62,12 @@ openssl rand -base64 32   # BETTER_AUTH_SECRET
 
 Optional settings:
 
-| Variable                       | Default | What it does                                                                         |
-| ------------------------------ | ------- | ------------------------------------------------------------------------------------ |
-| `APP_PORT`                     | `3000`  | Port on the host                                                                     |
-| `TZ`                           | `UTC`   | Your time zone (e.g. `Europe/Madrid`); decides when "today" starts and dates Backups |
-| `POSTGRES_USER`, `POSTGRES_DB` | —       | Database user and name                                                               |
-| `TRUSTED_PROXIES`              | —       | Only behind a reverse proxy; see [Reverse proxy](/nutria/deployment/reverse-proxy/)  |
+| Variable                       | Default | What it does                                                                                         |
+| ------------------------------ | ------- | ---------------------------------------------------------------------------------------------------- |
+| `APP_PORT`                     | `3000`  | Port on the host                                                                                     |
+| `TZ`                           | `UTC`   | Your time zone (e.g. `Europe/Madrid`); decides when "today" starts and the time in Backup file names |
+| `POSTGRES_USER`, `POSTGRES_DB` | —       | Database user and name                                                                               |
+| `TRUSTED_PROXIES`              | —       | Only behind a reverse proxy; see [Reverse proxy](/nutria/deployment/reverse-proxy/)                  |
 
 ## 3. Start it
 

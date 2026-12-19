@@ -336,9 +336,21 @@ describe("writeBackup", () => {
 });
 
 describe("backupFileName", () => {
-  test("names the file after the local day it was made", () => {
-    expect(backupFileName(new Date(2026, 11, 3, 23, 59))).toBe(
-      "nutria-backup-2026-12-03.json",
+  test("names the file after the local day and time it was made", () => {
+    expect(backupFileName(new Date(2026, 11, 3, 23, 59, 58))).toBe(
+      "nutria-backup-2026-12-03-235958.json",
+    );
+  });
+
+  test("pads single-digit hours, minutes and seconds", () => {
+    expect(backupFileName(new Date(2026, 0, 5, 7, 4, 9))).toBe(
+      "nutria-backup-2026-01-05-070409.json",
+    );
+  });
+
+  test("starts the day at midnight", () => {
+    expect(backupFileName(new Date(2026, 11, 3, 0, 0, 0))).toBe(
+      "nutria-backup-2026-12-03-000000.json",
     );
   });
 });

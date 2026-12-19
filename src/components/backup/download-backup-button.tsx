@@ -44,7 +44,7 @@ function saveFile(fileName: string, contents: string) {
 /**
  * The Account page's Backup download: an outline button that asks the server
  * for a Backup of the Owner's Library, Budget and Planned meals and saves it
- * as `nutria-backup-YYYY-MM-DD.json`. It is disabled while the Backup is
+ * as `nutria-backup-YYYY-MM-DD-HHmmss.json`. It is disabled while the Backup is
  * made, confirms the saved file in a toast, and shows a failure under itself.
  *
  * @returns The button and its error line; never throws.

@@ -6,7 +6,7 @@ export type BackupDownloadState =
   | {
       /** The Backup was written. */
       status: "success";
-      /** The name to save it under, `nutria-backup-YYYY-MM-DD.json`. */
+      /** The name to save it under, `nutria-backup-YYYY-MM-DD-HHmmss.json`. */
       fileName: string;
       /** The Backup as indented JSON text. */
       contents: string;

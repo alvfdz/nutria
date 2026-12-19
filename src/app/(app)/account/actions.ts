@@ -71,8 +71,8 @@ export async function revokeConnectedAppAction(
  * text under the returned name. Only the Owner's own data is read, and
  * nothing about their account, sessions, Connected apps or preferences.
  *
- * @returns `success` with the file name (`nutria-backup-YYYY-MM-DD.json`,
- *   dated with the server's local day) and the Backup as indented JSON, or
+ * @returns `success` with the file name (`nutria-backup-YYYY-MM-DD-HHmmss.json`,
+ *   stamped with the server's local time) and the Backup as indented JSON, or
  *   `error` with a message when it could not be made.
  * @throws The redirect to `/login` when nobody is signed in.
  */

@@ -169,12 +169,21 @@ function writePlannedMeals(
 }
 
 /**
- * The file name a Backup is saved under, dated with the server's local day
- * (the zone self-hosters set through `TZ`).
+ * The file name a Backup is saved under, stamped with the server's local day
+ * and time to the second (the zone self-hosters set through `TZ`). The time
+ * has no colons, which some file systems refuse.
  *
  * @param createdAt When the Backup was made.
- * @returns `nutria-backup-YYYY-MM-DD.json`.
+ * @returns `nutria-backup-YYYY-MM-DD-HHmmss.json`.
  */
 export function backupFileName(createdAt: Date): string {
-  return `nutria-backup-${toDateKey(createdAt)}.json`;
+  const time = [
+    createdAt.getHours(),
+    createdAt.getMinutes(),
+    createdAt.getSeconds(),
+  ]
+    .map((part) => String(part).padStart(2, "0"))
+    .join("");
+
+  return `nutria-backup-${toDateKey(createdAt)}-${time}.json`;
 }

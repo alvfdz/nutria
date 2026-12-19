@@ -137,7 +137,7 @@ describe("downloadBackupAction", () => {
     vi.useRealTimers();
   });
 
-  test("returns today's dated file name and the Owner's Backup as JSON", async () => {
+  test("returns a file name stamped with the current time and the Owner's Backup as JSON", async () => {
     vi.mocked(readBackupSource).mockResolvedValue({
       ...empty,
       ingredients: [
@@ -157,7 +157,7 @@ describe("downloadBackupAction", () => {
     expect(readBackupSource).toHaveBeenCalledWith(testUser.id);
     expect(state.status).toBe("success");
     if (state.status !== "success") return;
-    expect(state.fileName).toBe("nutria-backup-2026-12-12.json");
+    expect(state.fileName).toBe("nutria-backup-2026-12-12-093000.json");
     expect(JSON.parse(state.contents)).toEqual({
       format: "nutria-backup",
       version: 1,
