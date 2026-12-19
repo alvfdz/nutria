@@ -106,6 +106,7 @@ consent screen in your browser and can then call the tools.
 | `npm run test:watch`               | Runs Vitest in watch mode                             |
 | `npm run test:coverage`            | Runs the suite with coverage                          |
 | `npm run test:integration`         | Runs the integration tests on PostgreSQL              |
+| `npm run test:e2e`                 | Builds the app and runs the end-to-end tests          |
 | `npm run typecheck`                | Generates the route types, then runs `tsc --noEmit`   |
 | `npm run lint`                     | ESLint                                                |
 | `npm run format`                   | Prettier, writing in place                            |
@@ -172,6 +173,44 @@ To use another server, set `TEST_DATABASE_URL` in the shell or in
 `DATABASE_URL` is ignored. Two runs can't share a database, so give a second
 checkout its own.
 
+### End-to-end tests
+
+`npm run test:e2e` drives the app in a real browser with
+[Playwright](https://playwright.dev). It makes a production build and starts
+it on port 3100 the way the container does, so `npm run dev` can stay open. It
+needs the [development database](#development-setup) running, where it drops
+and creates its own `nutria_e2e_test` database, and Chromium, which you install
+once, and again when Playwright is updated:
+
+```bash
+npx playwright install --only-shell chromium
+npm run test:e2e
+```
+
+Run it when you change sign-in, `src/proxy.ts`, the security headers or a
+journey it covers; CI runs it on every pull request. `npx playwright test`
+skips the build and tests the last one. To see what a failed test saw, open
+its trace with the command Playwright prints, or download the
+`playwright-report` artifact of the CI run.
+
+Add an end-to-end test only for a journey that needs the browser and the
+server together: navigation across pages, redirects, sessions, downloads, real
+layout. Validation messages and edge cases belong in the unit tests.
+
+The tests live in `e2e/` and follow a few rules:
+
+- Import `test` from `e2e/fixtures.ts`, not from Playwright. It also fails a
+  test on a console error, an uncaught exception or anything the
+  Content-Security-Policy blocks.
+- Find elements by role and label, as a user would.
+- `first-run.setup.ts` creates the Owner through `/setup`, and the other tests
+  start with that session. Avoid signing in again: the server allows 3
+  attempts per 10 seconds.
+- Nothing is retried. Fix a flaky test instead of running it again.
+
+With `TEST_DATABASE_URL` set (see [Integration tests](#integration-tests)), it
+uses that server and the same name ending in `_e2e_test`.
+
 ## Before you open a pull request
 
 ```bash
@@ -182,7 +221,8 @@ CI (`.github/workflows/ci.yml`) runs the same checks, with coverage, on every
 push to and pull request against `main`. Each run's summary page
 shows the coverage totals, and the full HTML report is attached as the
 `coverage` artifact for 14 days. Other jobs run the
-[integration tests](#integration-tests), and the
+[integration tests](#integration-tests), the
+[end-to-end tests](#end-to-end-tests), and the
 [desktop app](#desktop-app)'s own typecheck and tests on Linux, Windows
 and macOS. A PR that touches
 `docs/` also builds the documentation site, which publishes from releases

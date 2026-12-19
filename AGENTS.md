@@ -19,7 +19,7 @@
 ## Code standards
 
 - **TSDoc on every export**: purpose, parameters, return value and thrown errors.
-- **Tests ship with the code**, covering the happy path and the edge cases. They live in `__tests__/` next to the code; fixtures are in `test/factories.ts`.
+- **Tests ship with the code**, covering the happy path and the edge cases. They live in `__tests__/` next to the code; fixtures are in `test/factories.ts`. End-to-end tests are the exception: they cover journeys across the app, so they live in `e2e/`.
 
 ## Before you finish
 
@@ -28,6 +28,8 @@ npm run format && npm run lint && npm run typecheck && npm test
 ```
 
 After changing a repository, the schema or a migration, also run `npm run test:integration` (needs the development database). When to add an integration test: [`CONTRIBUTING.md`](CONTRIBUTING.md#integration-tests).
+
+After changing sign-in, `src/proxy.ts`, the security headers or a journey in `e2e/`, also run `npm run test:e2e` (needs the development database and Playwright's Chromium). When to add an end-to-end test: [`CONTRIBUTING.md`](CONTRIBUTING.md#end-to-end-tests).
 
 ## Third parties
 

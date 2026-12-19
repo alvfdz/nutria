@@ -77,5 +77,5 @@ A user can plan an entire day of eating—matching their target calories and mac
 
 ### 5. Quality
 
-- **Testing:** Vitest unit tests; `npm test` must pass before a change is done. The desktop package has its own suite, which runs the real migrations on the embedded database.
+- **Testing:** Vitest unit tests; `npm test` must pass before a change is done. Integration tests run on a real PostgreSQL, and a small Playwright suite drives the main journeys in a browser. The desktop package has its own suite, which runs the real migrations on the embedded database.
 - **Formatting & Docs:** Prettier, and TSDoc on every exported symbol.

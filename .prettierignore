@@ -3,6 +3,9 @@ node_modules
 out
 build
 coverage
+test-results
+playwright-report
+e2e/.auth
 package-lock.json
 .agents
 *.tsbuildinfo
