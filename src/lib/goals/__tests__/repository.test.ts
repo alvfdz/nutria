@@ -31,12 +31,11 @@ const mealSlot = {
 const planMeal = { findMany: vi.fn() };
 
 /** The object the interactive transaction hands back to its callback. */
-const tx = { goals, mealSlot };
+const tx = { goals, mealSlot, planMeal, $queryRaw: vi.fn() };
 
 const prisma = {
   goals,
   mealSlot,
-  planMeal,
   $transaction: vi.fn(),
 };
 
@@ -334,6 +333,8 @@ describe("saveGoals: later saves reconcile by id", () => {
       select: { date: true },
       orderBy: { date: "asc" },
     });
+    // Locked before the check, so no plan can slip in after it.
+    expect(tx.$queryRaw).toHaveBeenCalledBefore(planMeal.findMany);
     expect(mealSlot.deleteMany).toHaveBeenCalledWith({
       where: { id: { in: ["meal-slot-3"] } },
     });
@@ -356,7 +357,8 @@ describe("saveGoals: later saves reconcile by id", () => {
     expect(failure).toBeInstanceOf(SlotInUseError);
     expect((failure as SlotInUseError).slotName).toBe("Dinner");
     expect((failure as SlotInUseError).dayKeys).toEqual(["2026-10-20"]);
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(goals.update).not.toHaveBeenCalled();
+    expect(mealSlot.deleteMany).not.toHaveBeenCalled();
   });
 
   test("lets a database failure through untouched", async () => {
