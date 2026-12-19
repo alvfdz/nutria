@@ -23,8 +23,13 @@ export default defineConfig({
     pool: "vmThreads",
     setupFiles: [resolve("./test/setup.ts")],
     include: ["src/**/__tests__/**/*.test.{ts,tsx}"],
-    // These need PostgreSQL and run from `vitest.integration.config.mts`.
-    exclude: [...configDefaults.exclude, "**/*.int.test.ts"],
+    exclude: [
+      ...configDefaults.exclude,
+      // These need PostgreSQL and run from `vitest.integration.config.mts`.
+      "**/*.int.test.ts",
+      // These call real services and run from `vitest.live.config.mts`.
+      "**/*.live.test.ts",
+    ],
     coverage: {
       provider: "v8",
       // The defaults plus `json-summary`, whose totals CI writes to the job

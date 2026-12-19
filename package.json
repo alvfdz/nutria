@@ -18,6 +18,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:integration": "vitest run --config vitest.integration.config.mts",
+    "test:live": "vitest run --config vitest.live.config.mts",
     "test:e2e": "next build && playwright test",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

@@ -72,7 +72,8 @@ const limiter = new RateLimiter({
 type UpstreamResult =
   | { kind: "ok"; data: FoodfactsSearchResponse }
   | { kind: "unavailable"; status: number; retryAfter: string | null }
-  | { kind: "unreachable" };
+  | { kind: "unreachable" }
+  | { kind: "unreadable" };
 
 /**
  * What a search came back with:
@@ -81,7 +82,9 @@ type UpstreamResult =
  * - `rate-limited`: the user used up their searches for the minute;
  * - `unavailable`: OpenFoodFacts answered with an error status (503 when its
  *   own global rate limit is hit), and its `Retry-After`, if any;
- * - `unreachable`: the request to OpenFoodFacts failed.
+ * - `unreachable`: the request to OpenFoodFacts failed;
+ * - `unreadable`: OpenFoodFacts answered, but not with search results this app
+ *   understands. The weekly live check tells a changed response by it.
  */
 export type FoodSearchOutcome =
   UpstreamResult | { kind: "rate-limited"; retryAfterSeconds: number };
@@ -100,7 +103,8 @@ const pending = new Map<string, Promise<UpstreamResult>>();
  * @param page Result page, from 1.
  * @param limit Results per page.
  * @returns The mapped results, the upstream status when OpenFoodFacts
- * refused, or `unreachable` when the request itself failed. Never rejects.
+ * refused, `unreachable` when the request itself failed, or `unreadable` when
+ * the answer could not be mapped. Never rejects.
  */
 async function searchUpstream(
   query: string,
@@ -114,6 +118,7 @@ async function searchUpstream(
     fields: OFF_FIELDS,
   });
 
+  let body: string;
   try {
     const response = await fetch(`${OFF_SEARCH_URL}?${params}`, {
       headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
@@ -130,13 +135,20 @@ async function searchUpstream(
       };
     }
 
-    return {
-      kind: "ok",
-      data: mapSearchResponse(await response.json(), page, limit),
-    };
+    body = await response.text();
   } catch (error) {
     console.error("Could not reach OpenFoodFacts", error);
     return { kind: "unreachable" };
+  }
+
+  try {
+    return {
+      kind: "ok",
+      data: mapSearchResponse(JSON.parse(body), page, limit),
+    };
+  } catch (error) {
+    console.error("Could not read OpenFoodFacts' answer", error);
+    return { kind: "unreadable" };
   }
 }
 
