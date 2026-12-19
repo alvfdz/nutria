@@ -127,7 +127,9 @@ decide whether the Backup format needs a new version (see
 `src/lib/backup/types.ts` and [ADR 0002](docs/adr/0002-owner-backups-are-versioned-json.md)).
 A Backup made by any release must keep restoring on every later one, so a
 format change bumps `BACKUP_VERSION` and ships with a step that upgrades the
-previous version's files, plus a test for that step.
+previous version's files, plus a test for that step. Restoring checks values
+with the same schemas as the forms, so tightening an Ingredient, Meal or Goals
+schema can also refuse older Backups: handle those in an upgrade step too.
 
 `auth:reset-password` targets the database in `.env.development` unless
 `DATABASE_URL` is set. It prompts for the password without echoing it, or

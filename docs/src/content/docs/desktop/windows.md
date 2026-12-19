@@ -49,7 +49,7 @@ Your meals, ingredients and plans live in one folder. To open it, press <kbd>Win
 %APPDATA%\Nutria
 ```
 
-To keep a copy of your data, download a [Backup](/nutria/guide/account/#backup) from the Account page. To copy everything, account included, close Nutria and copy that folder somewhere safe; to go back to that copy, close Nutria and put the folder back.
+To keep a copy of your data, download a [Backup](/nutria/guide/account/#backup) from the Account page; you can [restore](/nutria/guide/account/#restore) it there later, or on another Nutria. To copy everything, account included, close Nutria and copy that folder somewhere safe; to go back to that copy, close Nutria and put the folder back.
 
 ## Updating
 

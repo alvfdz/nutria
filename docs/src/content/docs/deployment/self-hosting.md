@@ -77,6 +77,16 @@ docker compose up -d --build --wait
 
 Open `BETTER_AUTH_URL` (by default [http://localhost:3000](http://localhost:3000)). A fresh install takes you to the setup screen to create your account; see [First run](/nutria/guide/first-run/).
 
+## Moving from another instance
+
+To bring your data from another Nutria, whether the desktop app or another server:
+
+1. On the old one, open **Account** and **Download a backup**.
+2. On the new one, create your account on the setup screen. It should run the same release or a newer one.
+3. Open **Account** there, choose **Restore from a backup** and pick the file.
+
+Your library, budget and plan move with you. Your password, connected apps and preferences don't, so connect your AI assistants again. See [Restore](/nutria/guide/account/#restore).
+
 ## What runs where
 
 - The **app** container applies any pending database migrations every time it starts, then serves Nutria.

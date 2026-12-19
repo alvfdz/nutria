@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import nextConfig from "../../../../next.config";
+import { BACKUP_MAX_BYTES } from "@/lib/backup/types";
 import { SECURITY_HEADERS } from "@/lib/security/headers";
 
 describe("SECURITY_HEADERS", () => {
@@ -35,5 +36,11 @@ describe("next.config", () => {
 
   test("drops the X-Powered-By header", () => {
     expect(nextConfig.poweredByHeader).toBe(false);
+  });
+
+  test("lets the largest Backup through to the restore action, form overhead included", () => {
+    expect(
+      nextConfig.experimental?.serverActions?.bodySizeLimit,
+    ).toBeGreaterThan(BACKUP_MAX_BYTES + 20 * 1024);
   });
 });

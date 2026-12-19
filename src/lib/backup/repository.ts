@@ -1,18 +1,22 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+
 import { connection } from "next/server";
 
 import { Prisma } from "@/generated/prisma/client";
-import { keyFromDbDate } from "@/lib/calendar/week";
+import { dbDateFromKey, keyFromDbDate } from "@/lib/calendar/week";
 import { getPrisma } from "@/lib/db/prisma";
-import type { BackupSource } from "./types";
+import { resolve } from "./references";
+import type { BackupContents, BackupSource } from "./types";
 
 /**
- * How long the read may wait for a connection and then run, in ms. Wider than
- * Prisma's defaults (2 s and 5 s), since it reads every Planned meal ever
- * made, possibly on a small server or the desktop's single connection.
+ * How long a transaction may wait for a connection and then run, in ms. Wider
+ * than Prisma's defaults (2 s and 5 s), since it reads or writes every Planned
+ * meal ever made, possibly on a small server or the desktop's single
+ * connection.
  */
-const READ_LIMITS = { maxWait: 10_000, timeout: 60_000 };
+const TRANSACTION_LIMITS = { maxWait: 10_000, timeout: 60_000 };
 
 /** Oldest first, with the id breaking ties, so the order is stable. */
 const oldestFirst = [{ createdAt: "asc" as const }, { id: "asc" as const }];
@@ -95,7 +99,145 @@ export async function readBackupSource(userId: string): Promise<BackupSource> {
     },
     {
       isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-      ...READ_LIMITS,
+      ...TRANSACTION_LIMITS,
+    },
+  );
+}
+
+/**
+ * Gives each of the file's records a new database id.
+ *
+ * @param records The records, carrying the file's own ids.
+ * @returns The file id → new id lookup.
+ */
+function newIds(records: { id: string }[]): Map<string, string> {
+  return new Map(records.map(({ id }) => [id, randomUUID()]));
+}
+
+/**
+ * Turns a Backup into the rows to create: every record gets a new id, and
+ * every link is translated to it. Ingredients and Meals are stamped a
+ * millisecond apart, ending now, because the Library is ordered by creation
+ * time and the file lists them oldest first.
+ *
+ * @param userId The Owner the rows belong to.
+ * @param contents The Backup's data, as the reader returns it.
+ * @returns The rows, by table.
+ * @throws {BackupReferenceError} When a record points at one the Backup
+ *   doesn't hold.
+ */
+function toRows(userId: string, contents: BackupContents) {
+  const { ingredients, meals, budget, plannedMeals } = contents;
+  const slots = budget?.slots ?? [];
+  const ingredientIds = newIds(ingredients);
+  const mealIds = newIds(meals);
+  const slotIds = newIds(slots);
+  const now = Date.now();
+  const createdAt = (index: number, count: number) =>
+    new Date(now - (count - 1 - index));
+
+  return {
+    ingredients: ingredients.map((ingredient, index) => ({
+      id: resolve(ingredientIds, ingredient.id, "Ingredient"),
+      userId,
+      name: ingredient.name,
+      caloriesPer100g: ingredient.caloriesPer100g,
+      proteinPer100g: ingredient.proteinPer100g,
+      carbsPer100g: ingredient.carbsPer100g,
+      fatPer100g: ingredient.fatPer100g,
+      createdAt: createdAt(index, ingredients.length),
+    })),
+    meals: meals.map((meal, index) => ({
+      id: resolve(mealIds, meal.id, "Meal"),
+      userId,
+      name: meal.name,
+      createdAt: createdAt(index, meals.length),
+    })),
+    mealItems: meals.flatMap((meal) =>
+      meal.items.map((item, index) => ({
+        mealId: resolve(mealIds, meal.id, "Meal"),
+        ingredientId: resolve(
+          ingredientIds,
+          item.ingredientId,
+          "Meal item points at an Ingredient",
+        ),
+        grams: item.grams,
+        sortOrder: index,
+      })),
+    ),
+    budget: budget && {
+      userId,
+      calories: budget.calories,
+      proteinPct: budget.proteinPct,
+      carbsPct: budget.carbsPct,
+      fatPct: budget.fatPct,
+      slots: {
+        create: slots.map((slot, index) => ({
+          id: resolve(slotIds, slot.id, "Meal Slot"),
+          name: slot.name,
+          percent: slot.percent,
+          sortOrder: index,
+        })),
+      },
+    },
+    plannedMeals: plannedMeals.map((planned) => ({
+      userId,
+      date: dbDateFromKey(planned.date),
+      mealSlotId: resolve(
+        slotIds,
+        planned.slotId,
+        "Planned meal points at a Meal Slot",
+      ),
+      mealId: resolve(mealIds, planned.mealId, "Planned meal points at a Meal"),
+      sortOrder: planned.order,
+      eaten: planned.eaten,
+    })),
+  };
+}
+
+/**
+ * Restores a Backup: replaces all of one Owner's Library, Budget and Planned
+ * meals with what it holds, or changes nothing if any of it fails. Planned
+ * meals are written as they are, past days and eaten ticks included, without
+ * the plan's today-or-later rules.
+ *
+ * Deletes run in the order the `Restrict` relations ask for: Planned meals
+ * before the Meals they plan, Meals (and, by cascade, their items) before the
+ * Ingredients they use. The transaction is serializable, so two Restores at
+ * once can't both write their records: one of them fails instead.
+ *
+ * @param userId The Owner whose data is replaced; every delete is scoped to
+ *   them and every row created is theirs.
+ * @param contents The Backup's data, as `readBackup` returns it.
+ * @returns Once everything is replaced.
+ * @throws {BackupReferenceError} When a record points at one the Backup
+ *   doesn't hold; nothing is deleted.
+ * @throws Whatever Prisma throws when the transaction fails; nothing changes.
+ */
+export async function replaceWithBackup(
+  userId: string,
+  contents: BackupContents,
+): Promise<void> {
+  const rows = toRows(userId, contents);
+
+  await getPrisma().$transaction(
+    async (tx) => {
+      await tx.planMeal.deleteMany({ where: { userId } });
+      await tx.meal.deleteMany({ where: { userId } });
+      await tx.goals.deleteMany({ where: { userId } });
+      await tx.ingredient.deleteMany({ where: { userId } });
+
+      await tx.ingredient.createMany({ data: rows.ingredients });
+      await tx.meal.createMany({ data: rows.meals });
+      await tx.mealItem.createMany({ data: rows.mealItems });
+      if (rows.budget) {
+        await tx.goals.create({ data: rows.budget });
+      }
+      await tx.planMeal.createMany({ data: rows.plannedMeals });
+    },
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      ...TRANSACTION_LIMITS,
     },
   );
 }

@@ -13,7 +13,7 @@ The top of the page shows the name and email you're signed in as. Below, each se
 
 - **Connected apps**: the AI assistants you allowed to use your Nutria, with when you connected each one and when it was last used. **Revoke** cuts one off. See [Connected apps](/nutria/guide/ai-assistants/#connected-apps).
 - **Change password**: enter your current password and a new one of at least 12 characters. Your other devices are signed out and every connected app is revoked.
-- **Backup**: **Download a backup** saves a copy of your data. See [Backup](#backup).
+- **Backup**: **Download a backup** saves a copy of your data, and **Restore from a backup** brings one back. See [Backup](#backup) and [Restore](#restore).
 - **Tutorial**: **Replay the tutorial** opens the [welcome tutorial](/nutria/guide/first-run/#the-welcome-tutorial) again.
 
 ## Backup
@@ -29,6 +29,24 @@ The top of the page shows the name and email you're signed in as. Below, each se
 It holds nothing that gives access to your account: no name, email, password, session or connected app, and none of your preferences, such as the theme. It's plain JSON, so you can open it in any text editor to see what it holds.
 
 Keep your backups somewhere other than the machine Nutria runs on, and download a fresh one [before every update](/nutria/deployment/updating/).
+
+## Restore
+
+**Restore from a backup** puts back everything a backup holds, on the same Nutria or another one, self-hosted or desktop. Pick the file and confirm:
+
+![The confirmation shown before a restore](../../../assets/screenshots/account-restore.png)
+
+:::caution[A restore replaces, it doesn't merge]
+All of your current library, budget and planned meals are replaced with the backup's. If you might want them back, download a backup of them first.
+:::
+
+Past days and eaten ticks come back as they were. Your account, password, connected apps and preferences stay as they are.
+
+A restore is all or nothing: if anything goes wrong, your current data stays untouched and Nutria tells you why. It refuses:
+
+- a file that isn't a Nutria backup, or is over 5 MB;
+- a backup made by a newer version of Nutria: update Nutria, then restore it. Backups from older versions work;
+- a backup holding a value Nutria wouldn't accept, such as a negative quantity, which can happen if the file was edited by hand.
 
 ## Theme
 

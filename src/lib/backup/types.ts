@@ -16,6 +16,12 @@ export const BACKUP_FORMAT = "nutria-backup";
 export const BACKUP_VERSION = 1;
 
 /**
+ * The largest file a Restore accepts, in bytes: 5 MB, room for decades of
+ * Planned meals. `next.config.ts` sizes the server action body limit from it.
+ */
+export const BACKUP_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
  * An Ingredient in a version-1 Backup: its name and macros per 100 g.
  * Creation times are not kept.
  */
@@ -112,6 +118,15 @@ export type BackupV1 = {
 
 /** The current Backup format. */
 export type Backup = BackupV1;
+
+/**
+ * What a Restore puts back: a {@link Backup}'s data without its header, as
+ * the reader returns it once checked. Ids are still the file's own.
+ */
+export type BackupContents = Pick<
+  Backup,
+  "ingredients" | "meals" | "budget" | "plannedMeals"
+>;
 
 /**
  * The Owner's data as the repository reads it, before it is written as a

@@ -1,9 +1,16 @@
 import { toDateKey } from "@/lib/calendar/week";
-import { BackupReferenceError } from "./errors";
+import {
+  BackupFormatError,
+  BackupInvalidError,
+  BackupVersionError,
+} from "./errors";
+import { resolve } from "./references";
+import { backupContentsSchema, backupHeaderSchema } from "./schema";
 import {
   BACKUP_FORMAT,
   BACKUP_VERSION,
   type Backup,
+  type BackupContents,
   type BackupPlannedMealV1,
   type BackupSource,
 } from "./types";
@@ -19,24 +26,6 @@ import {
  */
 function localIds(ids: string[], prefix: string): Map<string, string> {
   return new Map(ids.map((id, index) => [id, `${prefix}-${index + 1}`]));
-}
-
-/**
- * Looks up a reference's file-local id.
- *
- * @param ids The lookup built by {@link localIds}.
- * @param id The database id referred to.
- * @param what Which reference this is, for the error message.
- * @returns The file-local id.
- * @throws {BackupReferenceError} When the referred record is not in the Backup.
- */
-function resolve(ids: Map<string, string>, id: string, what: string): string {
-  const local = ids.get(id);
-  if (local === undefined) {
-    throw new BackupReferenceError(what);
-  }
-
-  return local;
 }
 
 /**
@@ -166,6 +155,66 @@ function writePlannedMeals(
 
     return { date: planned.date, slotId, mealId, order, eaten: planned.eaten };
   });
+}
+
+/**
+ * One step per retired format version: `UPGRADES[n]` turns a version-`n` file
+ * into a version-`n + 1` one. Empty while version 1 is the only one; every
+ * bump of `BACKUP_VERSION` adds the step from the version it retires.
+ */
+const UPGRADES: Record<number, (file: unknown) => unknown> = {};
+
+/**
+ * Parses a file's text as JSON.
+ *
+ * @param text The file's text.
+ * @returns The parsed value.
+ * @throws {BackupFormatError} When it isn't JSON.
+ */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new BackupFormatError("it isn't JSON");
+  }
+}
+
+/**
+ * Reads an uploaded file as a Backup: checks that it is one, refuses a format
+ * newer than this release knows, upgrades an older one step by step, then
+ * checks every value against the same rules as the app's own forms. When the
+ * Backup was made, and by which release, is ignored.
+ *
+ * @param text The file's text.
+ * @returns The Backup's data, with the file's own ids linking its records.
+ * @throws {BackupFormatError} When the text isn't JSON, isn't marked as a
+ *   Nutria Backup, or has no valid format version.
+ * @throws {BackupVersionError} When a newer Nutria made it.
+ * @throws {BackupInvalidError} When a value is missing or not allowed.
+ */
+export function readBackup(text: string): BackupContents {
+  let file = parseJson(text);
+
+  const header = backupHeaderSchema.safeParse(file);
+  if (!header.success) {
+    throw new BackupFormatError("its format or version is missing or wrong");
+  }
+
+  const { version } = header.data;
+  if (version > BACKUP_VERSION) {
+    throw new BackupVersionError(version);
+  }
+
+  for (let from = version; from < BACKUP_VERSION; from += 1) {
+    file = UPGRADES[from](file);
+  }
+
+  const contents = backupContentsSchema.safeParse(file);
+  if (!contents.success) {
+    throw new BackupInvalidError({ cause: contents.error });
+  }
+
+  return contents.data;
 }
 
 /**
