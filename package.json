@@ -75,7 +75,6 @@
     "vitest": "5.1.2"
   },
   "allowScripts": {
-    "unrs-resolver@1.12.2": true,
     "prisma@7.10.1": true,
     "@prisma/engines@7.10.1": true
   }

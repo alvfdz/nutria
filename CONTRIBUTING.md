@@ -110,10 +110,11 @@ consent screen in your browser and can then call the tools.
 | `npm run typecheck`                | Generates the route types, then runs `tsc --noEmit`   |
 | `npm run lint`                     | ESLint                                                |
 | `npm run format`                   | Prettier, writing in place                            |
+| `npm run format:check`             | Prettier, checking only, as CI does                   |
 | `npm run db:generate`              | Regenerates the Prisma client into `src/generated`    |
 | `npm run db:migrate -- --name <x>` | Creates and applies a migration after a schema change |
 | `npm run db:deploy`                | Applies pending migrations without prompting          |
-| `npm run db:reset`                 | Drops the schema, replays every migration, re-seeds   |
+| `npm run db:reset`                 | Drops the schema and replays every migration          |
 | `npm run db:studio`                | Opens Prisma Studio at localhost:5555                 |
 | `npm run auth:reset-password`      | Resets the owner account's password                   |
 | `npm run desktop:start`            | Builds the desktop app and opens it                   |
@@ -135,9 +136,10 @@ schema can also refuse older Backups: handle those in an upgrade step too.
 
 `auth:reset-password` targets the database in `.env.development` unless
 `DATABASE_URL` is set. It prompts for the password without echoing it, or
-reads `NUTRIA_NEW_PASSWORD`, and signs the account out everywhere. Nutria has
-one account; if a development database holds more, pass the one to reset:
-`npm run auth:reset-password -- <email>`.
+reads `NUTRIA_NEW_PASSWORD`. It signs the account out everywhere and revokes
+every connected AI assistant. Nutria has one account, but a development
+database from before the database enforced that may hold more; pass the one to
+reset: `npm run auth:reset-password -- <email>`.
 
 ## Testing
 
@@ -226,6 +228,10 @@ uses that server and the same name ending in `_e2e_test`.
 npm run format && npm run lint && npm run typecheck && npm test
 ```
 
+Also run `npm run test:integration` or `npm run test:e2e` when you change what
+they cover: see [Integration tests](#integration-tests) and
+[End-to-end tests](#end-to-end-tests).
+
 CI (`.github/workflows/ci.yml`) runs the same checks, with coverage, on every
 push to and pull request against `main`. Each run's summary page
 shows the coverage totals, and the full HTML report is attached as the
@@ -238,8 +244,14 @@ and macOS. A PR that touches
 only.
 
 Work is trunk-based: branch from `main` and open a pull request back into it.
-`main` only changes through pull requests. A PR merges once CI passes and a
-code owner (listed in `.github/CODEOWNERS`) approves it.
+`main` only changes through pull requests. To merge, a PR needs:
+
+- the `check`, `integration` and `e2e` CI jobs to pass, on a branch that is up
+  to date with `main`. The `desktop` jobs don't block a merge, but fix them
+  when they fail;
+- the approval of a code owner (listed in `.github/CODEOWNERS`). Pushing again
+  dismisses it;
+- every review thread resolved.
 
 A new or changed setting, command or behavior updates this guide,
 `.env.example` and, when users or self-hosters see it, the documentation
@@ -450,21 +462,28 @@ license: see [Third parties](AGENTS.md#third-parties).
 
 Dependabot (`.github/dependabot.yml`) opens a monthly batch (on the 1st) of grouped PRs
 against `main`: packages that must move together (Next.js, Prisma, React, Vitest, Tailwind)
-share one, and the remaining minor and patch updates share another. New
-releases wait 3 days (npm majors 7) before being proposed. The desktop app's
+share one, the remaining minor and patch updates share another, and any other
+major gets its own. New releases wait 3 days (npm majors 7) before being
+proposed. Security updates wait for neither the batch nor those days. The desktop app's
 packages (`desktop/package.json`) share one more monthly PR for minor and
 patch updates, and get one PR per major; its `pg`, `typescript`, `vitest` and
 `@types/*` are only used by its checks, so keep them on the root's versions:
 a TypeScript major opens one PR for the root and one for `desktop/`, to merge
-or close together. Three things it doesn't handle:
+or close together. The documentation site's packages (`docs/package.json`)
+share one monthly PR, majors included. Three things Dependabot doesn't handle:
 
-- `allowScripts` in `package.json` names `prisma`, `@prisma/engines` and
-  `unrs-resolver` with their exact versions. When one of them changes, update
-  its entry in the same PR, or npm skips its install script.
-- The Node and PostgreSQL images are updated by hand.
-- In `desktop/`, majors of `@types/node`, and minors of `@electric-sql/*`
-  (PGlite), are held back. A PGlite minor can move to a new
-  PostgreSQL major, which won't open the data folder existing installs
-  already have: bump it by hand, together with a way to upgrade that data.
+- `allowScripts` in `package.json` names `prisma` and `@prisma/engines` with
+  their exact versions. When they change, update their entries in the same PR,
+  or npm skips their install scripts.
+- Node and PostgreSQL majors are updated by hand; a rebuild picks up the
+  images' minor and patch releases. A Node major moves the `Dockerfile`,
+  `.nvmrc`, `engines` and `@types/node` (in the root and `desktop/`, where
+  Dependabot holds its majors back) together. A PostgreSQL major moves
+  `compose.yaml`, `compose.dev.yaml` and `.github/workflows/ci.yml` together,
+  and needs a way to upgrade existing data.
+- In `desktop/`, minors and majors of `@electric-sql/*` (PGlite) are held
+  back. A PGlite minor can move to a new PostgreSQL major, which won't open
+  the data folder existing installs already have: bump it by hand, together
+  with a way to upgrade that data.
 
 The actions in `.github/workflows/` get their own monthly PR.
