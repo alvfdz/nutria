@@ -1,7 +1,8 @@
 # Runs the same checks as "Before you open a pull request" in CONTRIBUTING.md,
 # plus coverage, on every push to and pull request against `main`. That suite
 # mocks the Prisma client, so it needs no database; the integration tests run
-# on a real PostgreSQL in their own job. The desktop app (desktop/) is its own
+# on a real PostgreSQL in their own job, and so do the end-to-end tests, in a
+# browser. The desktop app (desktop/) is its own
 # package and gets its own job too.
 name: CI
 
@@ -97,6 +98,42 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:integration
+
+  # The journeys that need a real browser, against the production server. They
+  # create their own database too.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      # Same as in `integration`.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: nutria
+          POSTGRES_PASSWORD: nutria
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nutria"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:e2e
+      # The report holds the trace and screenshot of each failed test.
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The desktop app's own checks, on each system it is packaged for: the
   # database is reached over a Unix socket on Linux and macOS and a named

@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { resolveTestDatabaseUrl } from "@test/integration/database-url.mts";
+import {
+  resolveE2eDatabaseUrl,
+  resolveTestDatabaseUrl,
+} from "@test/integration/database-url.mts";
 
 describe("resolveTestDatabaseUrl", () => {
   test.each([undefined, ""])("defaults to the dev server (%j)", (override) => {
@@ -28,5 +31,27 @@ describe("resolveTestDatabaseUrl", () => {
     expect(() => resolveTestDatabaseUrl("nutria_test")).toThrow(
       "not a valid connection string",
     );
+  });
+});
+
+describe("resolveE2eDatabaseUrl", () => {
+  test("defaults to its own database on the dev server", () => {
+    expect(resolveE2eDatabaseUrl()).toBe(
+      "postgresql://nutria:nutria@127.0.0.1:5432/nutria_e2e_test",
+    );
+  });
+
+  test("stays apart from the integration suite's on another server", () => {
+    expect(
+      resolveE2eDatabaseUrl(
+        "postgresql://me:secret@db:5433/other_test?sslmode=disable",
+      ),
+    ).toBe("postgresql://me:secret@db:5433/other_e2e_test?sslmode=disable");
+  });
+
+  test("refuses a database that isn't a test one", () => {
+    expect(() =>
+      resolveE2eDatabaseUrl("postgresql://nutria:nutria@127.0.0.1:5432/nutria"),
+    ).toThrow(/Refusing to run/);
   });
 });

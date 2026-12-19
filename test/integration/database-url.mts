@@ -23,13 +23,28 @@ export function resolveTestDatabaseUrl(override?: string): string {
 
   if (!/^\w+_test$/.test(name)) {
     throw new Error(
-      `Refusing to run the integration tests on the database "${name}": ` +
+      `Refusing to run the tests on the database "${name}": ` +
         "they drop it first. Point TEST_DATABASE_URL at a database whose " +
         "name ends in _test.",
     );
   }
 
   return url;
+}
+
+/**
+ * Picks the database the end-to-end suite runs on: the integration suite's,
+ * with `_e2e_test` in place of `_test`, so the two can run side by side.
+ *
+ * @param override `TEST_DATABASE_URL`, when set.
+ * @returns The connection string of the end-to-end database.
+ * @throws {Error} If `resolveTestDatabaseUrl` refuses the override.
+ */
+export function resolveE2eDatabaseUrl(override?: string): string {
+  const url = new URL(resolveTestDatabaseUrl(override));
+  url.pathname = url.pathname.replace(/_test$/, "_e2e_test");
+
+  return url.href;
 }
 
 /**
