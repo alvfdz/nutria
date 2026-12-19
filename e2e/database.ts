@@ -2,6 +2,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { loadEnv } from "vite";
 
 import { PrismaClient } from "@/generated/prisma-e2e/client";
+import { dbDateFromKey } from "@/lib/calendar/week";
 import { goalsDefaults } from "@test/factories";
 import { resolveE2eDatabaseUrl } from "@test/integration/database-url.mts";
 
@@ -103,6 +104,37 @@ export async function storeBudget(): Promise<void> {
       slots: {
         create: slots.map((slot, sortOrder) => ({ ...slot, sortOrder })),
       },
+    },
+  });
+}
+
+/**
+ * Plans a stored Meal.
+ *
+ * @param meal The Meal's name.
+ * @param when The `YYYY-MM-DD` day, the Meal Slot's name, and whether it has
+ *   been eaten (not by default).
+ * @throws {Error} If there is no such Meal or Meal Slot.
+ */
+export async function planMeal(
+  meal: string,
+  when: { day: string; slot: string; eaten?: boolean },
+): Promise<void> {
+  const { id: mealId } = await prisma.meal.findFirstOrThrow({
+    where: { name: meal },
+  });
+  const { id: mealSlotId } = await prisma.mealSlot.findFirstOrThrow({
+    where: { name: when.slot },
+  });
+
+  await prisma.planMeal.create({
+    data: {
+      date: dbDateFromKey(when.day),
+      sortOrder: 0,
+      eaten: when.eaten,
+      mealId,
+      mealSlotId,
+      userId: await ownerId(),
     },
   });
 }
