@@ -25,9 +25,9 @@ export const metadata: Metadata = {
  * lays its settings out as rows (see `SettingsSection`): the Connected apps
  * (the AI assistants the Owner allowed) with a way to revoke each, the
  * change-password form, the Backup download and Restore, and the welcome
- * tutorial again. Connected apps come before the password because changing it revokes them. There is no
- * email-based recovery, so a forgotten password is fixed with the
- * `auth:reset-password` command instead (see the CONTRIBUTING.md). The page
+ * tutorial again. Connected apps come before the password because changing it
+ * revokes them. There is no email-based recovery, so a forgotten password is
+ * fixed with the `auth:reset-password` command instead (see the CONTRIBUTING.md). The page
  * opts into the design-system palette through `nutria-theme`, and narrows the
  * shared container to the 1200px content width (plus its 24px gutters); the
  * width is forced because the container's own `lg:`/`xl:` steps would

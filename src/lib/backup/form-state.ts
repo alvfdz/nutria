@@ -1,3 +1,6 @@
+import { THIN_SPACE } from "@/lib/design-system";
+import { BACKUP_MAX_BYTES } from "./types";
+
 /**
  * What the Backup download action returns to the Account page's download
  * button, which saves the file on success or shows the message on failure.
@@ -42,6 +45,12 @@ export const initialBackupRestoreState: BackupRestoreState = {
 export const BACKUP_RESTORE_FAILED =
   "The backup could not be restored. Please try again.";
 
+/**
+ * What the Owner is told when the restore request gets no answer. The server
+ * may have finished all the same, so it doesn't claim that nothing changed.
+ */
+export const BACKUP_RESTORE_UNCONFIRMED =
+  "Nutria couldn't confirm the restore. Reload the page to check your data, then try again if needed.";
+
 /** What the Owner is told when the file is over `BACKUP_MAX_BYTES`. */
-export const BACKUP_TOO_LARGE =
-  "This file is too large. A backup can be up to 5 MB.";
+export const BACKUP_TOO_LARGE = `This file is too large. A backup can be up to ${BACKUP_MAX_BYTES / 1024 ** 2}${THIN_SPACE}MB.`;

@@ -10,7 +10,7 @@ import { BackupReferenceError } from "./errors";
  * @returns The translated id.
  * @throws {BackupReferenceError} When the referred record is not in the Backup.
  */
-export function resolve(
+export function resolveReference(
   ids: Map<string, string>,
   id: string,
   what: string,

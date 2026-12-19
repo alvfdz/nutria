@@ -7,7 +7,7 @@ import { connection } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { dbDateFromKey, keyFromDbDate } from "@/lib/calendar/week";
 import { getPrisma } from "@/lib/db/prisma";
-import { resolve } from "./references";
+import { resolveReference } from "./references";
 import type { BackupContents, BackupSource } from "./types";
 
 /**
@@ -138,7 +138,7 @@ function toRows(userId: string, contents: BackupContents) {
 
   return {
     ingredients: ingredients.map((ingredient, index) => ({
-      id: resolve(ingredientIds, ingredient.id, "Ingredient"),
+      id: resolveReference(ingredientIds, ingredient.id, "Ingredient"),
       userId,
       name: ingredient.name,
       caloriesPer100g: ingredient.caloriesPer100g,
@@ -148,15 +148,15 @@ function toRows(userId: string, contents: BackupContents) {
       createdAt: createdAt(index, ingredients.length),
     })),
     meals: meals.map((meal, index) => ({
-      id: resolve(mealIds, meal.id, "Meal"),
+      id: resolveReference(mealIds, meal.id, "Meal"),
       userId,
       name: meal.name,
       createdAt: createdAt(index, meals.length),
     })),
     mealItems: meals.flatMap((meal) =>
       meal.items.map((item, index) => ({
-        mealId: resolve(mealIds, meal.id, "Meal"),
-        ingredientId: resolve(
+        mealId: resolveReference(mealIds, meal.id, "Meal"),
+        ingredientId: resolveReference(
           ingredientIds,
           item.ingredientId,
           "Meal item points at an Ingredient",
@@ -173,7 +173,7 @@ function toRows(userId: string, contents: BackupContents) {
       fatPct: budget.fatPct,
       slots: {
         create: slots.map((slot, index) => ({
-          id: resolve(slotIds, slot.id, "Meal Slot"),
+          id: resolveReference(slotIds, slot.id, "Meal Slot"),
           name: slot.name,
           percent: slot.percent,
           sortOrder: index,
@@ -183,12 +183,16 @@ function toRows(userId: string, contents: BackupContents) {
     plannedMeals: plannedMeals.map((planned) => ({
       userId,
       date: dbDateFromKey(planned.date),
-      mealSlotId: resolve(
+      mealSlotId: resolveReference(
         slotIds,
         planned.slotId,
         "Planned meal points at a Meal Slot",
       ),
-      mealId: resolve(mealIds, planned.mealId, "Planned meal points at a Meal"),
+      mealId: resolveReference(
+        mealIds,
+        planned.mealId,
+        "Planned meal points at a Meal",
+      ),
       sortOrder: planned.order,
       eaten: planned.eaten,
     })),

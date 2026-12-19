@@ -19,7 +19,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  BACKUP_RESTORE_FAILED,
+  BACKUP_RESTORE_UNCONFIRMED,
   type BackupRestoreState,
   initialBackupRestoreState,
 } from "@/lib/backup/form-state";
@@ -57,8 +57,9 @@ export function RestoreBackupDialog({
       } catch (error) {
         // The redirect to the login screen travels as an error too.
         unstable_rethrow(error);
-        // Offline, or refused on the way, e.g. by a proxy's own size limit.
-        return { status: "error", formError: BACKUP_RESTORE_FAILED };
+        // Offline, refused by a proxy's own size limit, or cut off after the
+        // server restored it: there is no telling which from here.
+        return { status: "error", formError: BACKUP_RESTORE_UNCONFIRMED };
       }
     },
     initialBackupRestoreState,

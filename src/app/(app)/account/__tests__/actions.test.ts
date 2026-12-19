@@ -310,7 +310,7 @@ describe("restoreBackupAction", () => {
 
     await expect(restore(file)).resolves.toEqual({
       status: "error",
-      formError: "This file is too large. A backup can be up to 5 MB.",
+      formError: "This file is too large. A backup can be up to 5\u2009MB.",
     });
     expect(text).not.toHaveBeenCalled();
     expect(replaceWithBackup).not.toHaveBeenCalled();

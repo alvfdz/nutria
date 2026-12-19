@@ -116,14 +116,14 @@ describe("RestoreBackupButton", () => {
     expect(toast.add).not.toHaveBeenCalled();
   });
 
-  test("says so when the request itself fails", async () => {
+  test("claims neither success nor failure when the request gets no answer", async () => {
     action.mockRejectedValue(new Error("offline"));
     const user = await pick();
 
     await user.click(screen.getByRole("button", { name: "Restore" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The backup could not be restored. Please try again.",
+      "Nutria couldn't confirm the restore. Reload the page to check your data, then try again if needed.",
     );
   });
 

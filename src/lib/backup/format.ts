@@ -4,7 +4,7 @@ import {
   BackupInvalidError,
   BackupVersionError,
 } from "./errors";
-import { resolve } from "./references";
+import { resolveReference } from "./references";
 import { backupContentsSchema, backupHeaderSchema } from "./schema";
 import {
   BACKUP_FORMAT,
@@ -71,7 +71,7 @@ export function writeBackup(
     // Fields are listed one by one, so nothing the source happens to carry
     // beyond the format can slip into the file.
     ingredients: source.ingredients.map((ingredient) => ({
-      id: resolve(ingredientIds, ingredient.id, "Ingredient"),
+      id: resolveReference(ingredientIds, ingredient.id, "Ingredient"),
       name: ingredient.name,
       caloriesPer100g: ingredient.caloriesPer100g,
       proteinPer100g: ingredient.proteinPer100g,
@@ -79,10 +79,10 @@ export function writeBackup(
       fatPer100g: ingredient.fatPer100g,
     })),
     meals: source.meals.map((meal) => ({
-      id: resolve(mealIds, meal.id, "Meal"),
+      id: resolveReference(mealIds, meal.id, "Meal"),
       name: meal.name,
       items: meal.items.map((item) => ({
-        ingredientId: resolve(
+        ingredientId: resolveReference(
           ingredientIds,
           item.ingredientId,
           "Meal item points at an Ingredient",
@@ -96,7 +96,7 @@ export function writeBackup(
       carbsPct: source.budget.carbsPct,
       fatPct: source.budget.fatPct,
       slots: source.budget.slots.map((slot) => ({
-        id: resolve(slotIds, slot.id, "Meal Slot"),
+        id: resolveReference(slotIds, slot.id, "Meal Slot"),
         name: slot.name,
         percent: slot.percent,
       })),
@@ -130,12 +130,16 @@ function writePlannedMeals(
 ): BackupPlannedMealV1[] {
   const resolved = plannedMeals.map((planned) => ({
     planned,
-    slotId: resolve(
+    slotId: resolveReference(
       slotIds,
       planned.mealSlotId,
       "Planned meal points at a Meal Slot",
     ),
-    mealId: resolve(mealIds, planned.mealId, "Planned meal points at a Meal"),
+    mealId: resolveReference(
+      mealIds,
+      planned.mealId,
+      "Planned meal points at a Meal",
+    ),
     slotPosition: slotOrder.indexOf(planned.mealSlotId),
   }));
 
