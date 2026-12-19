@@ -40,7 +40,7 @@ Keep your backups somewhere other than the machine Nutria runs on, and download 
 All of your current library, budget and planned meals are replaced with the backup's. If you might want them back, download a backup of them first.
 :::
 
-Past days and eaten ticks come back as they were. Your account, password, connected apps and preferences stay as they are.
+Past days and eaten ticks come back as they were, though the [calendar](/nutria/guide/calendar/) doesn't show weeks before the current one. Your account, password, connected apps and preferences stay as they are.
 
 A restore is all or nothing: if anything goes wrong, your current data stays untouched and Nutria tells you why. It refuses:
 
