@@ -44,6 +44,7 @@ Nutria is MIT-licensed. Check the license and terms before adding a package, cop
 - Keep output clear and to the point.
 - Split independent tasks so they can run in parallel.
 - **Never commit on your own.** Commit only when asked.
+- **Use [Conventional Commits](https://www.conventionalcommits.org/)** for commit messages and pull request titles: `type(scope): summary`, with an optional scope, such as `fix(calendar): keep the selected week`.
 
 ## Agent skills
 
