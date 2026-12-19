@@ -389,35 +389,10 @@ or close together. Three things it doesn't handle:
 - `allowScripts` in `package.json` names `prisma`, `@prisma/engines` and
   `unrs-resolver` with their exact versions. When one of them changes, update
   its entry in the same PR, or npm skips its install script.
-- The Node and PostgreSQL images, and the overrides below, are updated by
-  hand.
+- The Node and PostgreSQL images are updated by hand.
 - In `desktop/`, majors of `@types/node`, and minors of `@electric-sql/*`
   (PGlite), are held back. A PGlite minor can move to a new
   PostgreSQL major, which won't open the data folder existing installs
   already have: bump it by hand, together with a way to upgrade that data.
 
 The actions in `.github/workflows/` get their own monthly PR.
-
-### Overrides
-
-| Package  | Forced to | Scoped to        | Why                                         | Drop when                               |
-| -------- | --------- | ---------------- | ------------------------------------------- | --------------------------------------- |
-| `effect` | 3.22.6    | `@prisma/config` | [GHSA-7589-6fvf-x4pw][ef] (fixed in 3.22.1) | `@prisma/config` pins `effect@>=3.22.1` |
-
-`@prisma/config` pins an exact `effect` version and only runs inside the Prisma
-CLI, to load `prisma.config.ts`.
-
-In `desktop/`, `npm audit` reports `minimatch`, `glob` and `tar` advisories
-through electron-builder. None of them is overridden, and all of them run at
-build time only:
-
-- `minimatch` and `glob`: electron-builder's own dependencies need several
-  majors of each at once, and forcing one breaks the tree. They match patterns
-  from `desktop/electron-builder.yml`.
-- `tar`: the remaining fixes are only in tar 8, whose new API breaks node-gyp,
-  so wait for electron-builder and node-gyp to accept it. node-gyp doesn't run
-  here (`npmRebuild: false`), and electron-builder only extracts the 7-Zip and
-  NSIS tools it downloads, after checking them against the checksums in its
-  own code.
-
-[ef]: https://github.com/advisories/GHSA-7589-6fvf-x4pw
