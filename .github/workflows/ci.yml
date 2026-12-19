@@ -1,7 +1,8 @@
 # Runs the same checks as "Before you open a pull request" in CONTRIBUTING.md,
-# plus coverage, on every push to and pull request against `main`. The suite
-# mocks the Prisma client, so no database is needed. The desktop app
-# (desktop/) is its own package and gets its own job.
+# plus coverage, on every push to and pull request against `main`. That suite
+# mocks the Prisma client, so it needs no database; the integration tests run
+# on a real PostgreSQL in their own job. The desktop app (desktop/) is its own
+# package and gets its own job too.
 name: CI
 
 on:
@@ -69,6 +70,33 @@ jobs:
           name: coverage
           path: coverage/
           retention-days: 14
+
+  # The tests of what PostgreSQL itself decides. They create their database and
+  # apply the migrations to it.
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      # The same image, credentials and port as `compose.dev.yaml`, which the
+      # tests connect to by default.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: nutria
+          POSTGRES_PASSWORD: nutria
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U nutria"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:integration
 
   # The desktop app's own checks, on each system it is packaged for: the
   # database is reached over a Unix socket on Linux and macOS and a named

@@ -105,6 +105,7 @@ consent screen in your browser and can then call the tools.
 | `npm test`                         | Runs the Vitest suite                                 |
 | `npm run test:watch`               | Runs Vitest in watch mode                             |
 | `npm run test:coverage`            | Runs the suite with coverage                          |
+| `npm run test:integration`         | Runs the integration tests on PostgreSQL              |
 | `npm run typecheck`                | Generates the route types, then runs `tsc --noEmit`   |
 | `npm run lint`                     | ESLint                                                |
 | `npm run format`                   | Prettier, writing in place                            |
@@ -150,6 +151,27 @@ runner can land mid-typing.
 drop below 99% (`coverage.thresholds` in `vitest.config.mts`). Raise the floor
 as coverage grows; don't lower it to get a change through.
 
+### Integration tests
+
+`npm run test:integration` runs the code against a real PostgreSQL. It needs
+the [development database](#development-setup) running, and nothing else: it drops
+and creates its own `nutria_test` database on that server, applies the
+migrations, and never touches your development data. Run it when you change a
+repository, the schema or a migration; CI runs it on every pull request.
+
+Add an integration test only when PostgreSQL decides the outcome: constraints
+and the errors they map to, cascades, transactions, races, ordering, dates.
+Everything else belongs in the unit tests, so the two don't repeat each other.
+They live next to the unit tests as `__tests__/<name>.int.test.ts`, with
+helpers in `test/integration/`, and don't count towards coverage. Every table
+is emptied before each test. There is only ever one account, as in the app:
+the database refuses a second.
+
+To use another server, set `TEST_DATABASE_URL` in the shell or in
+`.env.test.local` (gitignored). The database's name must end in `_test`, and
+`DATABASE_URL` is ignored. Two runs can't share a database, so give a second
+checkout its own.
+
 ## Before you open a pull request
 
 ```bash
@@ -159,8 +181,9 @@ npm run format && npm run lint && npm run typecheck && npm test
 CI (`.github/workflows/ci.yml`) runs the same checks, with coverage, on every
 push to and pull request against `main`. Each run's summary page
 shows the coverage totals, and the full HTML report is attached as the
-`coverage` artifact for 14 days. A second job runs the
-[desktop app](#desktop-app)'s own typecheck and tests, on Linux, Windows
+`coverage` artifact for 14 days. Other jobs run the
+[integration tests](#integration-tests), and the
+[desktop app](#desktop-app)'s own typecheck and tests on Linux, Windows
 and macOS. A PR that touches
 `docs/` also builds the documentation site, which publishes from releases
 only.
