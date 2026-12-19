@@ -31,6 +31,11 @@ datasource db {
 /// An account that can sign in. Owned by Better Auth (`src/lib/auth/auth.ts`):
 /// the field names follow its core schema so its Prisma adapter can read and
 /// write the row directly.
+///
+/// Deleting the row removes everything the user owns. The `users_clear_meals`
+/// trigger (migration `cascade_account_deletion`) clears Planned meals and
+/// Meals first, because the `Restrict` on {@link MealItem}'s ingredient would
+/// otherwise stop the cascades.
 model User {
   /// Server-generated UUID, same convention as {@link Ingredient}.
   id             String    @id @default(uuid()) @db.Uuid
