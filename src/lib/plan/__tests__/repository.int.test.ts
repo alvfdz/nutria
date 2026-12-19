@@ -119,6 +119,67 @@ test("moves a planned meal to the end of its new slot, unticked on another day",
   });
 });
 
+describe("after a meal is removed from the start of a slot", () => {
+  let kept: string[];
+
+  beforeEach(async () => {
+    const removed = await assign(TODAY);
+    kept = [await assign(TODAY), await assign(TODAY)];
+    await removePlannedMeal(userId, removed, TODAY);
+  });
+
+  /** Today's planned meals as `[id, position]`, in the order they're read. */
+  async function readToday() {
+    const today = dbDateFromKey(TODAY);
+    const plans = await getPlansForRange(userId, today, today);
+
+    return plans.map(({ id, sortOrder }) => [id, sortOrder]);
+  }
+
+  test("a new meal goes after the ones left", async () => {
+    const added = await assign(TODAY, breakfast, salad);
+
+    expect(await readToday()).toEqual([
+      [kept[0], 1],
+      [kept[1], 2],
+      [added, 3],
+    ]);
+  });
+
+  test("a meal moved in goes after the ones left", async () => {
+    const moved = await assign(TOMORROW, lunch, salad);
+
+    await movePlannedMeal(
+      userId,
+      moved,
+      dbDateFromKey(TODAY),
+      breakfast,
+      TODAY,
+    );
+
+    expect(await readToday()).toEqual([
+      [kept[0], 1],
+      [kept[1], 2],
+      [moved, 3],
+    ]);
+  });
+
+  test("a meal moved within its own slot goes to the end", async () => {
+    await movePlannedMeal(
+      userId,
+      kept[0],
+      dbDateFromKey(TODAY),
+      breakfast,
+      TODAY,
+    );
+
+    expect(await readToday()).toEqual([
+      [kept[1], 2],
+      [kept[0], 3],
+    ]);
+  });
+});
+
 test("ticks, swaps and removes today's planned meal", async () => {
   const id = await assign(TODAY);
 
