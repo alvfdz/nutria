@@ -9,7 +9,6 @@ import { requireUser } from "@/lib/auth/session";
 import {
   BackupFormatError,
   BackupInvalidError,
-  BackupReferenceError,
   BackupVersionError,
 } from "@/lib/backup/errors";
 import { backupFileName, readBackup, writeBackup } from "@/lib/backup/format";
@@ -123,11 +122,9 @@ function restoreRefusal(error: unknown): string | null {
     return "This backup was made by a newer version of Nutria. Update Nutria, then restore it.";
   }
 
-  if (
-    error instanceof BackupInvalidError ||
-    error instanceof BackupReferenceError
-  ) {
-    return "This backup is invalid, so nothing was restored.";
+  // Broken links and repeated ids are kinds of it.
+  if (error instanceof BackupInvalidError) {
+    return `Nothing was restored because this backup is invalid. ${error.record}: ${error.problem}.`;
   }
 
   return null;
@@ -143,8 +140,8 @@ function restoreRefusal(error: unknown): string | null {
  *   type).
  * @param formData The picked Backup, as `file`.
  * @returns `success`, or `error` with a message when the file is missing, too
- *   large, not a Backup, from a newer Nutria or invalid, or the Restore
- *   failed.
+ *   large, not a Backup, from a newer Nutria or invalid (naming the record at
+ *   fault), or the Restore failed.
  * @throws The redirect to `/login` when nobody is signed in.
  */
 export async function restoreBackupAction(

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  BackupDuplicateIdError,
   BackupFormatError,
   BackupInvalidError,
   BackupReferenceError,
@@ -316,7 +317,7 @@ describe("writeBackup", () => {
         }),
         meta,
       ),
-    ).toThrow(new BackupReferenceError("Meal item points at an Ingredient"));
+    ).toThrow(new BackupReferenceError("Meal item", "ingredient"));
   });
 
   test("refuses a Planned meal whose Meal or Meal Slot is not in the file", () => {
@@ -336,7 +337,7 @@ describe("writeBackup", () => {
     ).toThrow(BackupReferenceError);
     expect(() =>
       writeBackup(source({ budget: null, plannedMeals: [planned] }), meta),
-    ).toThrow("Planned meal points at a Meal Slot outside the Backup");
+    ).toThrow(new BackupReferenceError("Planned meal", "meal slot"));
   });
 });
 
@@ -491,56 +492,257 @@ describe("readBackup", () => {
   const { budget } = file();
   const [planned] = file().plannedMeals;
 
-  test.each([
-    ["no Ingredients list", { ingredients: undefined }],
-    ["no Meals list", { meals: undefined }],
-    ["no Planned meals list", { plannedMeals: undefined }],
-    ["a negative macro", { ingredients: [{ ...oats, fatPer100g: -1 }] }],
+  /** What reading the file throws. */
+  function failure(overrides: Record<string, unknown>): unknown {
+    try {
+      read(file(overrides));
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  }
+
+  const NUL = "\u0000";
+  const [item] = bowl.items;
+  const [lunch, breakfast] = budget.slots;
+
+  test.each<[string, Record<string, unknown>, string, string]>([
+    [
+      "no Ingredients list",
+      { ingredients: undefined },
+      "Backup",
+      "“ingredients” must be a list",
+    ],
+    ["no Meals list", { meals: undefined }, "Backup", "“meals” must be a list"],
+    [
+      "no Planned meals list",
+      { plannedMeals: undefined },
+      "Backup",
+      "“plannedMeals” must be a list",
+    ],
+    [
+      "a record that isn't an object",
+      { ingredients: [oats, 7] },
+      "Ingredient 2",
+      "it isn't written the way Nutria writes it",
+    ],
+    [
+      "a negative macro",
+      { ingredients: [{ ...oats, fatPer100g: -1 }] },
+      "Ingredient “Oats”",
+      "fat cannot be negative",
+    ],
     [
       "a missing macro",
       { ingredients: [{ ...oats, caloriesPer100g: undefined }] },
+      "Ingredient “Oats”",
+      "calories is required",
     ],
-    ["an empty Ingredient name", { ingredients: [{ ...oats, name: " " }] }],
-    ["an Ingredient without an id", { ingredients: [{ ...oats, id: "" }] }],
-    ["a too-long Meal name", { meals: [{ ...bowl, name: "M".repeat(81) }] }],
-    ["a Meal with no items", { meals: [{ ...bowl, items: [] }] }],
+    [
+      "an empty Ingredient name",
+      { ingredients: [oats, { ...oats, name: " " }] },
+      "Ingredient 2",
+      "name is required",
+    ],
+    [
+      "an Ingredient name with a NUL character",
+      { ingredients: [{ ...oats, name: `Oa${NUL}ts` }] },
+      "Ingredient “Oats”",
+      "the name holds a character that can't be saved (U+0000)",
+    ],
+    [
+      "an Ingredient without an id",
+      { ingredients: [{ ...oats, id: "" }] },
+      "Ingredient “Oats”",
+      "“id” must be a text that isn't empty",
+    ],
+    [
+      "a too-long Meal name, which the message cuts short",
+      { meals: [{ ...bowl, name: "M".repeat(81) }] },
+      `Meal “${"M".repeat(80)}…”`,
+      "keep the name under 80 characters",
+    ],
+    [
+      "a Meal name with a NUL character and nothing else",
+      { meals: [{ ...bowl, name: NUL }] },
+      "Meal 1",
+      "the name holds a character that can't be saved (U+0000)",
+    ],
+    [
+      "a Meal with no items",
+      { meals: [{ ...bowl, items: [] }] },
+      "Meal “Oatmeal bowl”",
+      "add at least one ingredient",
+    ],
+    [
+      "a Meal without an items list",
+      { meals: [{ ...bowl, items: undefined }] },
+      "Meal “Oatmeal bowl”",
+      "“items” must be a list",
+    ],
     [
       "a Meal item of 0 grams",
-      { meals: [{ ...bowl, items: [{ ...bowl.items[0], grams: 0 }] }] },
+      { meals: [{ ...bowl, items: [item, { ...item, grams: 0 }] }] },
+      "Meal “Oatmeal bowl”, item 2",
+      "grams must be greater than 0",
     ],
-    ["a Budget with no Meal Slots", { budget: { ...budget, slots: [] } }],
+    [
+      "a Meal item without an Ingredient",
+      { meals: [{ ...bowl, items: [{ grams: 80 }] }] },
+      "Meal “Oatmeal bowl”, item 1",
+      "“ingredientId” must be a text that isn't empty",
+    ],
+    [
+      "a Budget that isn't an object",
+      { budget: "2200" },
+      "Budget",
+      "it isn't written the way Nutria writes it",
+    ],
+    [
+      "a Budget with no Meal Slots",
+      { budget: { ...budget, slots: [] } },
+      "Budget",
+      "add at least one meal slot",
+    ],
     [
       "Meal Slot shares that don't add up to 100",
-      { budget: { ...budget, slots: [budget.slots[0]] } },
+      { budget: { ...budget, slots: [lunch] } },
+      "Budget",
+      "meal shares must add up to 100% (currently 60%)",
     ],
     [
       "macro percentages that don't add up to 100",
       { budget: { ...budget, proteinPct: 50 } },
+      "Budget",
+      "protein, carbs and fat must add up to 100% (currently 120%)",
+    ],
+    [
+      "a negative Meal Slot share",
+      { budget: { ...budget, slots: [lunch, { ...breakfast, percent: -1 }] } },
+      "Meal slot “Breakfast”",
+      "meal share cannot be negative",
+    ],
+    [
+      "a Meal Slot name with a NUL character",
+      { budget: { ...budget, slots: [{ ...lunch, name: `Lunch${NUL}` }] } },
+      "Meal slot “Lunch”",
+      "the name holds a character that can't be saved (U+0000)",
     ],
     [
       "a Meal Slot without an id",
-      {
-        budget: {
-          ...budget,
-          slots: [{ name: "Lunch", percent: 100 }],
-        },
-      },
+      { budget: { ...budget, slots: [{ name: "Lunch", percent: 100 }] } },
+      "Meal slot “Lunch”",
+      "“id” must be a text that isn't empty",
     ],
     [
       "a day that doesn't exist",
       { plannedMeals: [{ ...planned, date: "2026-02-31" }] },
+      "Planned meal on 2026-02-31",
+      "the date must be a real day, written as YYYY-MM-DD",
     ],
-    ["a negative order", { plannedMeals: [{ ...planned, order: -1 }] }],
+    [
+      "a missing date",
+      { plannedMeals: [planned, { ...planned, date: undefined }] },
+      "Planned meal 2",
+      "the date must be a real day, written as YYYY-MM-DD",
+    ],
+    [
+      "a negative order",
+      { plannedMeals: [{ ...planned, order: -1 }] },
+      "Planned meal on 2025-01-31",
+      "“order” must be a whole number from 0 to 2147483647",
+    ],
     [
       "an order the database can't hold",
       { plannedMeals: [{ ...planned, order: 2 ** 31 }] },
+      "Planned meal on 2025-01-31",
+      "“order” must be a whole number from 0 to 2147483647",
     ],
     [
       "an eaten tick that isn't true or false",
       { plannedMeals: [{ ...planned, eaten: "yes" }] },
+      "Planned meal on 2025-01-31",
+      "“eaten” must be true or false",
     ],
-  ])("refuses %s as invalid", (_what, overrides) => {
-    expect(() => read(file(overrides))).toThrow(BackupInvalidError);
+  ])("refuses %s, naming it", (_what, overrides, record, problem) => {
+    const error = failure(overrides);
+
+    expect(error).toBeInstanceOf(BackupInvalidError);
+    expect(error).toMatchObject({ record, problem });
+  });
+
+  test.each<[string, Record<string, unknown>, string, string]>([
+    [
+      "a Meal item whose Ingredient",
+      {
+        meals: [{ ...bowl, items: [item, { ...item, ingredientId: "gone" }] }],
+      },
+      "Meal “Oatmeal bowl”, item 2",
+      "its ingredient is not in this backup",
+    ],
+    [
+      "a Planned meal whose Meal",
+      { plannedMeals: [{ ...planned, mealId: "gone" }] },
+      "Planned meal on 2025-01-31",
+      "its meal is not in this backup",
+    ],
+    [
+      "a Planned meal whose Meal Slot",
+      { plannedMeals: [{ ...planned, slotId: "gone" }] },
+      "Planned meal on 2025-01-31",
+      "its meal slot is not in this backup",
+    ],
+    [
+      "a Planned meal, with no Budget, whose Meal Slot",
+      { budget: null },
+      "Planned meal on 2025-01-31",
+      "its meal slot is not in this backup",
+    ],
+  ])("refuses %s is not in the file", (_what, overrides, record, problem) => {
+    const error = failure(overrides);
+
+    expect(error).toBeInstanceOf(BackupReferenceError);
+    expect(error).toMatchObject({ record, problem });
+  });
+
+  test.each<[string, Record<string, unknown>, string, string]>([
+    [
+      "Ingredients",
+      { ingredients: [oats, { ...oats, name: "Milk" }] },
+      "Ingredient “Milk”",
+      "another ingredient has the same id",
+    ],
+    [
+      "Meals",
+      { meals: [bowl, { ...bowl, name: "Shake" }] },
+      "Meal “Shake”",
+      "another meal has the same id",
+    ],
+    [
+      "Meal Slots",
+      { budget: { ...budget, slots: [lunch, { ...breakfast, id: lunch.id }] } },
+      "Meal slot “Breakfast”",
+      "another meal slot has the same id",
+    ],
+  ])("refuses two %s with the same id", (_what, overrides, record, problem) => {
+    const error = failure(overrides);
+
+    expect(error).toBeInstanceOf(BackupDuplicateIdError);
+    expect(error).toMatchObject({ record, problem });
+  });
+
+  test("accepts the same id on records of different kinds", () => {
+    const backup = file({
+      ingredients: [{ ...oats, id: "1" }],
+      meals: [{ ...bowl, id: "1", items: [{ ...item, ingredientId: "1" }] }],
+      budget: {
+        ...budget,
+        slots: [{ ...lunch, id: "1", percent: 100 }],
+      },
+      plannedMeals: [{ ...planned, mealId: "1", slotId: "1" }],
+    });
+
+    expect(read(backup).plannedMeals).toHaveLength(1);
   });
 });
 
