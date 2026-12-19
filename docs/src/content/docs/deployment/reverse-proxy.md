@@ -27,6 +27,12 @@ Sign-in allows 3 attempts per 10 seconds, per client address, and AI assistants 
    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
    ```
 
+   nginx also refuses uploads over 1 MB, and a [backup](/nutria/guide/account/#restore) to restore can be up to 5 MB. Raise its limit:
+
+   ```nginx
+   client_max_body_size 6m;
+   ```
+
 3. **Send `Strict-Transport-Security`** from the proxy. Nutria doesn't, since it may be served over plain HTTP on a local network.
 
 4. **Set `BETTER_AUTH_URL`** to the public HTTPS address, e.g. `https://nutria.example.com`, and restart. AI assistants connect to the MCP endpoint at this address, so forward every path to Nutria, `/.well-known/` included:

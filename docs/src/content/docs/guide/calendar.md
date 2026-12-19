@@ -13,7 +13,7 @@ The **Calendar** shows a week, Monday to Sunday, with one card per meal of each 
 
 - Each **day** shows its planned calories against the daily target, with a ✓ when it's on target or the difference (e.g. `−232`) when it isn't.
 - Each **card** shows a meal's planned calories against its share. A `▲` marks one that goes over.
-- Use the arrows to move between weeks, and **Today** to come back.
+- Use the arrows to move between weeks, and **Today** to come back. The calendar starts at the current week, so earlier weeks aren't shown.
 
 Being over or under isn't an error, just information to plan around.
 

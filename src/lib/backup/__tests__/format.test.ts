@@ -1,7 +1,12 @@
 import { describe, expect, test } from "vitest";
 
-import { BackupReferenceError } from "@/lib/backup/errors";
-import { backupFileName, writeBackup } from "@/lib/backup/format";
+import {
+  BackupFormatError,
+  BackupInvalidError,
+  BackupReferenceError,
+  BackupVersionError,
+} from "@/lib/backup/errors";
+import { backupFileName, readBackup, writeBackup } from "@/lib/backup/format";
 import type { BackupSource } from "@/lib/backup/types";
 
 const CREATED_AT = new Date("2026-12-12T09:30:00.000Z");
@@ -332,6 +337,210 @@ describe("writeBackup", () => {
     expect(() =>
       writeBackup(source({ budget: null, plannedMeals: [planned] }), meta),
     ).toThrow("Planned meal points at a Meal Slot outside the Backup");
+  });
+});
+
+describe("readBackup", () => {
+  /** A Backup file as a plain object, so a test can break any part of it. */
+  function file(overrides: Record<string, unknown> = {}) {
+    return {
+      format: "nutria-backup",
+      version: 1,
+      createdAt: "2026-12-12T09:30:00.000Z",
+      appVersion: "0.2.1",
+      ingredients: [
+        {
+          id: "ingredient-1",
+          name: "Oats",
+          caloriesPer100g: 389,
+          proteinPer100g: 16.9,
+          carbsPer100g: 66.3,
+          fatPer100g: 6.9,
+        },
+      ],
+      meals: [
+        {
+          id: "meal-1",
+          name: "Oatmeal bowl",
+          items: [{ ingredientId: "ingredient-1", grams: 80 }],
+        },
+      ],
+      budget: {
+        calories: 2200,
+        proteinPct: 30,
+        carbsPct: 45,
+        fatPct: 25,
+        slots: [
+          { id: "slot-1", name: "Lunch", percent: 60 },
+          { id: "slot-2", name: "Breakfast", percent: 40 },
+        ],
+      },
+      plannedMeals: [
+        {
+          date: "2025-01-31",
+          slotId: "slot-2",
+          mealId: "meal-1",
+          order: 0,
+          eaten: true,
+        },
+      ],
+      ...overrides,
+    };
+  }
+
+  /** Reads an object as if it had been uploaded. */
+  const read = (value: unknown) => readBackup(JSON.stringify(value));
+
+  test("gives back what was written: items, slots and Planned meals in order, past days and eaten ticks", () => {
+    const backup = writeBackup(
+      source({
+        plannedMeals: [
+          {
+            date: "2026-12-30",
+            mealSlotId: LUNCH,
+            mealId: SHAKE,
+            sortOrder: 4,
+            eaten: false,
+          },
+          {
+            date: "2026-12-30",
+            mealSlotId: LUNCH,
+            mealId: BOWL,
+            sortOrder: 1,
+            eaten: false,
+          },
+          {
+            date: "2024-02-29",
+            mealSlotId: BREAKFAST,
+            mealId: BOWL,
+            sortOrder: 0,
+            eaten: true,
+          },
+        ],
+      }),
+      meta,
+    );
+
+    expect(readBackup(JSON.stringify(backup, null, 2))).toEqual({
+      ingredients: backup.ingredients,
+      meals: backup.meals,
+      budget: backup.budget,
+      plannedMeals: backup.plannedMeals,
+    });
+  });
+
+  test("gives back an empty Library, no Budget and no Planned meals", () => {
+    const empty = {
+      ingredients: [],
+      meals: [],
+      budget: null,
+      plannedMeals: [],
+    };
+
+    expect(read(writeBackup(empty, meta))).toEqual(empty);
+  });
+
+  test("reads a version-1 file, ignoring when and by which release it was made", () => {
+    const { ingredients, meals, budget, plannedMeals } = file();
+
+    expect(read(file({ createdAt: undefined, appVersion: 7 }))).toEqual({
+      ingredients,
+      meals,
+      budget,
+      plannedMeals,
+    });
+  });
+
+  test("reads a missing Budget as none", () => {
+    expect(
+      read(file({ budget: undefined, plannedMeals: [] })).budget,
+    ).toBeNull();
+  });
+
+  test.each([
+    ["an empty file", ""],
+    ["text that isn't JSON", "Oats, 80 g"],
+    ["JSON cut short", '{"format": "nutria-backup", "version": 1'],
+    ["JSON that isn't an object", "[]"],
+    ["null", "null"],
+    ["another kind of JSON file", '{"name": "nutria", "version": 1}'],
+    ["another format", JSON.stringify(file({ format: "other-backup" }))],
+  ])("refuses %s as not a Backup", (_what, text) => {
+    expect(() => readBackup(text)).toThrow(BackupFormatError);
+  });
+
+  test.each([
+    ["missing", undefined],
+    ["null", null],
+    ["a string", "1"],
+    ["fractional", 1.5],
+    ["zero", 0],
+    ["negative", -1],
+  ])("refuses a version that is %s", (_what, version) => {
+    expect(() => read(file({ version }))).toThrow(BackupFormatError);
+  });
+
+  test("refuses a newer version before looking at what it holds", () => {
+    expect(() =>
+      read({ format: "nutria-backup", version: 2, somethingNew: true }),
+    ).toThrow(new BackupVersionError(2));
+  });
+
+  const [oats] = file().ingredients;
+  const [bowl] = file().meals;
+  const { budget } = file();
+  const [planned] = file().plannedMeals;
+
+  test.each([
+    ["no Ingredients list", { ingredients: undefined }],
+    ["no Meals list", { meals: undefined }],
+    ["no Planned meals list", { plannedMeals: undefined }],
+    ["a negative macro", { ingredients: [{ ...oats, fatPer100g: -1 }] }],
+    [
+      "a missing macro",
+      { ingredients: [{ ...oats, caloriesPer100g: undefined }] },
+    ],
+    ["an empty Ingredient name", { ingredients: [{ ...oats, name: " " }] }],
+    ["an Ingredient without an id", { ingredients: [{ ...oats, id: "" }] }],
+    ["a too-long Meal name", { meals: [{ ...bowl, name: "M".repeat(81) }] }],
+    ["a Meal with no items", { meals: [{ ...bowl, items: [] }] }],
+    [
+      "a Meal item of 0 grams",
+      { meals: [{ ...bowl, items: [{ ...bowl.items[0], grams: 0 }] }] },
+    ],
+    ["a Budget with no Meal Slots", { budget: { ...budget, slots: [] } }],
+    [
+      "Meal Slot shares that don't add up to 100",
+      { budget: { ...budget, slots: [budget.slots[0]] } },
+    ],
+    [
+      "macro percentages that don't add up to 100",
+      { budget: { ...budget, proteinPct: 50 } },
+    ],
+    [
+      "a Meal Slot without an id",
+      {
+        budget: {
+          ...budget,
+          slots: [{ name: "Lunch", percent: 100 }],
+        },
+      },
+    ],
+    [
+      "a day that doesn't exist",
+      { plannedMeals: [{ ...planned, date: "2026-02-31" }] },
+    ],
+    ["a negative order", { plannedMeals: [{ ...planned, order: -1 }] }],
+    [
+      "an order the database can't hold",
+      { plannedMeals: [{ ...planned, order: 2 ** 31 }] },
+    ],
+    [
+      "an eaten tick that isn't true or false",
+      { plannedMeals: [{ ...planned, eaten: "yes" }] },
+    ],
+  ])("refuses %s as invalid", (_what, overrides) => {
+    expect(() => read(file(overrides))).toThrow(BackupInvalidError);
   });
 });
 

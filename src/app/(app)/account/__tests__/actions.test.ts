@@ -4,13 +4,17 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import {
   downloadBackupAction,
+  restoreBackupAction,
   revokeConnectedAppAction,
 } from "@/app/(app)/account/actions";
 import { ConnectedAppNotFoundError } from "@/lib/ai-assistants/errors";
 import { initialConnectedAppRevokeState } from "@/lib/ai-assistants/form-state";
 import { revokeConnectedApp } from "@/lib/ai-assistants/repository";
 import { requireUser } from "@/lib/auth/session";
-import { readBackupSource } from "@/lib/backup/repository";
+import { BackupReferenceError } from "@/lib/backup/errors";
+import { initialBackupRestoreState } from "@/lib/backup/form-state";
+import { readBackupSource, replaceWithBackup } from "@/lib/backup/repository";
+import { BACKUP_MAX_BYTES } from "@/lib/backup/types";
 import { testUser } from "@test/factories";
 import packageJson from "../../../../../package.json";
 
@@ -19,7 +23,10 @@ vi.mock("@/lib/auth/session", () => ({ requireUser: vi.fn() }));
 vi.mock("@/lib/ai-assistants/repository", () => ({
   revokeConnectedApp: vi.fn(),
 }));
-vi.mock("@/lib/backup/repository", () => ({ readBackupSource: vi.fn() }));
+vi.mock("@/lib/backup/repository", () => ({
+  readBackupSource: vi.fn(),
+  replaceWithBackup: vi.fn(),
+}));
 
 /**
  * Builds the Revoke confirmation's submission.
@@ -204,6 +211,142 @@ describe("downloadBackupAction", () => {
       status: "error",
       formError: "The backup could not be made. Please try again.",
     });
+    expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe("restoreBackupAction", () => {
+  const contents = {
+    ingredients: [
+      {
+        id: "ingredient-1",
+        name: "Oats",
+        caloriesPer100g: 389,
+        proteinPer100g: 16.9,
+        carbsPer100g: 66.3,
+        fatPer100g: 6.9,
+      },
+    ],
+    meals: [],
+    budget: null,
+    plannedMeals: [],
+  };
+  const header = { format: "nutria-backup", version: 1 };
+
+  /**
+   * Submits a Restore.
+   *
+   * @param file What the `file` field holds; nothing when left out.
+   */
+  function restore(file?: File | string) {
+    const formData = new FormData();
+    if (file !== undefined) formData.set("file", file);
+    return restoreBackupAction(initialBackupRestoreState, formData);
+  }
+
+  /** A picked file holding the given value as JSON. */
+  const jsonFile = (value: unknown) =>
+    new File([JSON.stringify(value)], "backup.json");
+
+  beforeEach(() => {
+    vi.mocked(replaceWithBackup).mockResolvedValue();
+  });
+
+  test("replaces the Owner's data with the file's and refreshes", async () => {
+    const state = await restore(jsonFile({ ...header, ...contents }));
+
+    expect(state).toEqual({ status: "success" });
+    expect(replaceWithBackup).toHaveBeenCalledExactlyOnceWith(
+      testUser.id,
+      contents,
+    );
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  test("lets the login redirect through and replaces nothing when signed out", async () => {
+    const redirectToLogin = new Error("NEXT_REDIRECT");
+    vi.mocked(requireUser).mockRejectedValue(redirectToLogin);
+
+    await expect(restore(jsonFile({ ...header, ...contents }))).rejects.toBe(
+      redirectToLogin,
+    );
+    expect(replaceWithBackup).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ["no file", undefined, "Choose a backup file to restore."],
+    ["text instead of a file", "{}", "Choose a backup file to restore."],
+    [
+      "a file that isn't a Backup",
+      new File(["Oats, 80 g"], "notes.txt"),
+      "This file isn't a Nutria backup. Choose one you downloaded from the Account page.",
+    ],
+    [
+      "a Backup from a newer Nutria",
+      jsonFile({ ...header, version: 2 }),
+      "This backup was made by a newer version of Nutria. Update Nutria, then restore it.",
+    ],
+    [
+      "a Backup with an invalid value",
+      jsonFile({
+        ...header,
+        ...contents,
+        ingredients: [{ ...contents.ingredients[0], fatPer100g: -1 }],
+      }),
+      "This backup is invalid, so nothing was restored.",
+    ],
+  ])("refuses %s and changes nothing", async (_what, file, formError) => {
+    await expect(restore(file)).resolves.toEqual({
+      status: "error",
+      formError,
+    });
+    expect(replaceWithBackup).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test("refuses a file over the size cap without reading it", async () => {
+    const file = new File(["x".repeat(BACKUP_MAX_BYTES + 1)], "backup.json");
+    const text = vi.spyOn(File.prototype, "text");
+
+    await expect(restore(file)).resolves.toEqual({
+      status: "error",
+      formError: "This file is too large. A backup can be up to 5\u2009MB.",
+    });
+    expect(text).not.toHaveBeenCalled();
+    expect(replaceWithBackup).not.toHaveBeenCalled();
+  });
+
+  test("reads a file of exactly the size cap", async () => {
+    const json = JSON.stringify({ ...header, ...contents });
+    const file = new File([json.padEnd(BACKUP_MAX_BYTES)], "backup.json");
+
+    await expect(restore(file)).resolves.toEqual({ status: "success" });
+  });
+
+  test("calls a Backup with a broken link invalid", async () => {
+    vi.mocked(replaceWithBackup).mockRejectedValue(
+      new BackupReferenceError("Meal item points at an Ingredient"),
+    );
+
+    await expect(
+      restore(jsonFile({ ...header, ...contents })),
+    ).resolves.toEqual({
+      status: "error",
+      formError: "This backup is invalid, so nothing was restored.",
+    });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  test("returns a form error when the data can't be replaced", async () => {
+    vi.mocked(replaceWithBackup).mockRejectedValue(new Error("down"));
+
+    await expect(
+      restore(jsonFile({ ...header, ...contents })),
+    ).resolves.toEqual({
+      status: "error",
+      formError: "The backup could not be restored. Please try again.",
+    });
+    expect(refresh).not.toHaveBeenCalled();
     expect(console.error).toHaveBeenCalled();
   });
 });

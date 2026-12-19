@@ -6,12 +6,22 @@ import { ConnectedAppNotFoundError } from "@/lib/ai-assistants/errors";
 import type { ConnectedAppRevokeState } from "@/lib/ai-assistants/form-state";
 import { revokeConnectedApp } from "@/lib/ai-assistants/repository";
 import { requireUser } from "@/lib/auth/session";
-import { backupFileName, writeBackup } from "@/lib/backup/format";
+import {
+  BackupFormatError,
+  BackupInvalidError,
+  BackupReferenceError,
+  BackupVersionError,
+} from "@/lib/backup/errors";
+import { backupFileName, readBackup, writeBackup } from "@/lib/backup/format";
 import {
   BACKUP_DOWNLOAD_FAILED,
+  BACKUP_RESTORE_FAILED,
+  BACKUP_TOO_LARGE,
   type BackupDownloadState,
+  type BackupRestoreState,
 } from "@/lib/backup/form-state";
-import { readBackupSource } from "@/lib/backup/repository";
+import { readBackupSource, replaceWithBackup } from "@/lib/backup/repository";
+import { BACKUP_MAX_BYTES } from "@/lib/backup/types";
 import packageJson from "../../../../package.json";
 
 /** What a failed revocation tells the Owner. */
@@ -95,5 +105,75 @@ export async function downloadBackupAction(): Promise<BackupDownloadState> {
     console.error("Could not make the Backup", error);
 
     return { status: "error", formError: BACKUP_DOWNLOAD_FAILED };
+  }
+}
+
+/**
+ * Explains to the Owner why their file can't be Restored.
+ *
+ * @param error What reading or restoring the file threw.
+ * @returns The message, or `null` when the file isn't to blame.
+ */
+function restoreRefusal(error: unknown): string | null {
+  if (error instanceof BackupFormatError) {
+    return "This file isn't a Nutria backup. Choose one you downloaded from the Account page.";
+  }
+
+  if (error instanceof BackupVersionError) {
+    return "This backup was made by a newer version of Nutria. Update Nutria, then restore it.";
+  }
+
+  if (
+    error instanceof BackupInvalidError ||
+    error instanceof BackupReferenceError
+  ) {
+    return "This backup is invalid, so nothing was restored.";
+  }
+
+  return null;
+}
+
+/**
+ * Restores a Backup for the signed-in Owner, from the Restore confirmation on
+ * the account page: replaces all of their Library, Budget and Planned meals
+ * with the file's, or changes nothing. The file's size is checked before it
+ * is read.
+ *
+ * @param previousState The state from the last submit (unused beyond its
+ *   type).
+ * @param formData The picked Backup, as `file`.
+ * @returns `success`, or `error` with a message when the file is missing, too
+ *   large, not a Backup, from a newer Nutria or invalid, or the Restore
+ *   failed.
+ * @throws The redirect to `/login` when nobody is signed in.
+ */
+export async function restoreBackupAction(
+  previousState: BackupRestoreState,
+  formData: FormData,
+): Promise<BackupRestoreState> {
+  const user = await requireUser();
+
+  const file = formData.get("file");
+
+  if (!(file instanceof File)) {
+    return { status: "error", formError: "Choose a backup file to restore." };
+  }
+
+  if (file.size > BACKUP_MAX_BYTES) {
+    return { status: "error", formError: BACKUP_TOO_LARGE };
+  }
+
+  try {
+    await replaceWithBackup(user.id, readBackup(await file.text()));
+    refresh();
+
+    return { status: "success" };
+  } catch (error) {
+    const refusal = restoreRefusal(error);
+    if (refusal) return { status: "error", formError: refusal };
+
+    console.error("Could not restore the Backup", error);
+
+    return { status: "error", formError: BACKUP_RESTORE_FAILED };
   }
 }

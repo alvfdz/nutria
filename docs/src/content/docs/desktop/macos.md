@@ -66,7 +66,7 @@ Your meals, ingredients and plans live in one folder. To open it, choose **Go â†
 ~/Library/Application Support/Nutria
 ```
 
-To keep a copy of your data, download a [Backup](/nutria/guide/account/#backup) from the Account page. To copy everything, account included, quit Nutria and copy that folder somewhere safe; to go back to that copy, quit Nutria and put the folder back.
+To keep a copy of your data, download a [Backup](/nutria/guide/account/#backup) from the Account page; you can [restore](/nutria/guide/account/#restore) it there later, or on another Nutria. To copy everything, account included, quit Nutria and copy that folder somewhere safe; to go back to that copy, quit Nutria and put the folder back.
 
 ## Updating
 

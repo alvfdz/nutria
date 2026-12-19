@@ -1,6 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+import { restoreBackupAction } from "@/app/(app)/account/actions";
 import AccountPage from "@/app/(app)/account/page";
 import { listConnectedApps } from "@/lib/ai-assistants/repository";
 import { requireUser } from "@/lib/auth/session";
@@ -14,6 +16,7 @@ vi.mock("@/lib/ai-assistants/repository", () => ({
 vi.mock("@/app/(app)/account/actions", () => ({
   revokeConnectedAppAction: vi.fn(),
   downloadBackupAction: vi.fn(),
+  restoreBackupAction: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -205,5 +208,26 @@ describe("AccountPage", () => {
     expect(
       within(backup).getByRole("button", { name: "Download a backup" }),
     ).toBeEnabled();
+  });
+
+  test("offers to restore a Backup, and confirms before submitting anything", async () => {
+    vi.mocked(requireUser).mockResolvedValue(testUser);
+
+    render(await AccountPage());
+
+    const backup = within(section("Backup"));
+    expect(
+      backup.getByRole("button", { name: "Restore from a backup" }),
+    ).toBeEnabled();
+
+    await userEvent.upload(
+      backup.getByLabelText("Backup file to restore"),
+      new File(["{}"], "backup.json"),
+    );
+
+    expect(
+      screen.getByRole("alertdialog", { name: "Restore from a backup" }),
+    ).toBeInTheDocument();
+    expect(restoreBackupAction).not.toHaveBeenCalled();
   });
 });

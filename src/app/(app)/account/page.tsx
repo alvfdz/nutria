@@ -6,6 +6,7 @@ import { cn } from "cn";
 import { ConnectedApps } from "@/components/ai-assistants/connected-apps";
 import { ChangePasswordForm } from "@/components/auth/change-password-form";
 import { DownloadBackupButton } from "@/components/backup/download-backup-button";
+import { RestoreBackupButton } from "@/components/backup/restore-backup-button";
 import { PageContainer } from "@/components/page-container";
 import { buttonVariants } from "@/components/ui/button";
 import { SettingsSection } from "@/components/settings-section";
@@ -23,10 +24,10 @@ export const metadata: Metadata = {
  * Account route. Requires a signed-in user and names them in the header, then
  * lays its settings out as rows (see `SettingsSection`): the Connected apps
  * (the AI assistants the Owner allowed) with a way to revoke each, the
- * change-password form, the Backup download, and the welcome tutorial again. Connected apps come
- * before the password because changing it revokes them. There is no
- * email-based recovery, so a forgotten password is fixed with the
- * `auth:reset-password` command instead (see the CONTRIBUTING.md). The page
+ * change-password form, the Backup download and Restore, and the welcome
+ * tutorial again. Connected apps come before the password because changing it
+ * revokes them. There is no email-based recovery, so a forgotten password is
+ * fixed with the `auth:reset-password` command instead (see the CONTRIBUTING.md). The page
  * opts into the design-system palette through `nutria-theme`, and narrows the
  * shared container to the 1200px content width (plus its 24px gutters); the
  * width is forced because the container's own `lg:`/`xl:` steps would
@@ -92,7 +93,10 @@ export default async function AccountPage() {
               title="Backup"
               description="A copy of your library, budget and planned meals to keep somewhere safe."
             >
-              <DownloadBackupButton />
+              <div className="flex flex-wrap items-start gap-2">
+                <DownloadBackupButton />
+                <RestoreBackupButton />
+              </div>
             </SettingsSection>
 
             <SettingsSection
