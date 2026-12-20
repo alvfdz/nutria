@@ -473,6 +473,12 @@ restored with:
 npx skills experimental_install
 ```
 
+The files in `docs/agents/` tell engineering skills how this repository handles
+issues, triage labels and domain docs. The skills they mention, such as
+`/triage` and `/domain-modeling`, come from
+[mattpocock/skills](https://github.com/mattpocock/skills). They're optional and
+aren't in `skills-lock.json`; install them yourself if you want to use them.
+
 ## Dependencies
 
 Before adding a package, copied code or an external service, check its
