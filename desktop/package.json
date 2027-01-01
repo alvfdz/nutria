@@ -25,9 +25,9 @@
     "@electric-sql/pglite-socket": "0.2.20"
   },
   "devDependencies": {
-    "@types/node": "24.19.4",
+    "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
-    "electron": "45.6.0",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "pg": "8.23.1",
